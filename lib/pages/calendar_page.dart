@@ -32,7 +32,7 @@ class _CalendarPageState extends State<CalendarPage> {
   int _specialCount = 0;
   bool _ocrBusy = false;
 
-  // 批量标记模式：在日历上点选/划选日期（画笔模式：前进=选，回退=擦除）
+  // 批量标记模式：在日历上点选/划选日期（方向画笔：右划选中、左划取消、单点切换）
   bool _batchMode = false;
   final Set<int> _batchSel = {};
   bool _batchDragOn = true;
@@ -53,34 +53,37 @@ class _CalendarPageState extends State<CalendarPage> {
     return day;
   }
 
-  void _setSel(int day, bool on) {
-    setState(() {
-      if (on) {
-        _batchSel.add(day);
-      } else {
-        _batchSel.remove(day);
-      }
-    });
-  }
-
   void _dragTo(Offset from, Offset to, double gw, int offset, int mdays) {
     final a = _gridAt(from, gw);
     final b = _gridAt(to, gw);
     if (a == null || b == null) return;
-    // 插值：把两次事件之间经过的所有格子都设为拖动的目标状态
+    // 方向决定本次模式：右=选中，左=取消；插值补全经过的所有格子
+    final dx = to.dx - from.dx;
+    if (dx > 2) {
+      _batchDragOn = true;
+    } else if (dx < -2) {
+      _batchDragOn = false;
+    }
     final steps =
         ((a.$1 - b.$1).abs() > (a.$2 - b.$2).abs()
                 ? (a.$1 - b.$1).abs()
                 : (a.$2 - b.$2).abs())
             .round() +
         1;
+    var changed = false;
     for (var i = 0; i <= steps; i++) {
       final f = i / steps;
       final x = (a.$1 + (b.$1 - a.$1) * f).round();
       final y = (a.$2 + (b.$2 - a.$2) * f).round();
       final day = _dayOf(x, y, offset, mdays);
-      if (day >= 1) _setSel(day, _batchDragOn);
+      if (day < 1) continue;
+      if (_batchDragOn) {
+        if (_batchSel.add(day)) changed = true;
+      } else {
+        if (_batchSel.remove(day)) changed = true;
+      }
     }
+    if (changed) setState(() {}); // 每次滑动事件只刷新一次，保持丝滑
   }
 
   void _applyBatch(String type, double mult) {
@@ -555,13 +558,14 @@ class _CalendarPageState extends State<CalendarPage> {
                                               if (g == null) return;
                                               final day = _dayOf(g.$1, g.$2,
                                                   offset, mdays);
-                                              if (day >= 1) {
-                                                // 点按：切换该日
-                                                _setSel(
-                                                    day,
-                                                    !_batchSel
-                                                        .contains(day));
-                                              }
+                                              if (day < 1) return;
+                                              // 单点：切换该日（选中的取消，未选的选中）
+                                              setState(() {
+                                                if (!_batchSel
+                                                    .remove(day)) {
+                                                  _batchSel.add(day);
+                                                }
+                                              });
                                             },
                                             onPanStart: (d) {
                                               final g = _gridAt(
@@ -570,10 +574,15 @@ class _CalendarPageState extends State<CalendarPage> {
                                               final day = _dayOf(g.$1, g.$2,
                                                   offset, mdays);
                                               if (day < 1) return;
-                                              // 拖动的目标状态 = 起始格相反
                                               _batchDragOn = !_batchSel
                                                   .contains(day);
-                                              _setSel(day, _batchDragOn);
+                                              setState(() {
+                                                if (_batchDragOn) {
+                                                  _batchSel.add(day);
+                                                } else {
+                                                  _batchSel.remove(day);
+                                                }
+                                              });
                                               _batchLastPos = d.localPosition;
                                             },
                                             onPanUpdate: (d) {
