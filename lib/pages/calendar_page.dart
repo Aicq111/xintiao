@@ -32,40 +32,54 @@ class _CalendarPageState extends State<CalendarPage> {
   int _specialCount = 0;
   bool _ocrBusy = false;
 
-  // 批量标记模式：在日历上点选/划选日期
+  // 批量标记模式：在日历上点选/划选日期（画笔模式：前进=选，回退=擦除）
   bool _batchMode = false;
   final Set<int> _batchSel = {};
-  int _lastSelIdx = -1;
+  bool _batchDragOn = true;
+  Offset? _batchLastPos;
 
-  int _idxAt(Offset pos, double gw, int offset, int mdays) {
+  (int, int)? _gridAt(Offset pos, double gw) {
     final cellW = (gw - 24) / 7;
     const cellH = 53.0; // 49 + 4 行间距
-    final col = (pos.dx / cellW).floor().clamp(0, 6);
-    final row = (pos.dy / cellH).floor().clamp(0, 5);
+    if (pos.dx < 0 || pos.dx > gw || pos.dy < 0) return null;
+    final col = (pos.dx / cellW).clamp(0, 6.99);
+    final row = (pos.dy / cellH).clamp(0, 5.99);
+    return (col.floor(), row.floor());
+  }
+
+  int _dayOf(int col, int row, int offset, int mdays) {
     final day = row * 7 + col - offset + 1;
     if (day < 1 || day > mdays) return -1;
     return day;
   }
 
-  void _toggle(int day) {
+  void _setSel(int day, bool on) {
     setState(() {
-      if (!_batchSel.add(day)) _batchSel.remove(day);
+      if (on) {
+        _batchSel.add(day);
+      } else {
+        _batchSel.remove(day);
+      }
     });
   }
 
-  void _onBatchGesture(Offset pos, double gw, int offset, int mdays,
-      {required bool isUpdate}) {
-    final day = _idxAt(pos, gw, offset, mdays);
-    if (day < 0) return;
-    if (isUpdate) {
-      // 拖动中：只在手指进入新格子时切换（避免同格反复开关导致“瞎取消”）
-      if (day != _lastSelIdx) {
-        _lastSelIdx = day;
-        _toggle(day);
-      }
-    } else {
-      _lastSelIdx = day;
-      _toggle(day);
+  void _dragTo(Offset from, Offset to, double gw, int offset, int mdays) {
+    final a = _gridAt(from, gw);
+    final b = _gridAt(to, gw);
+    if (a == null || b == null) return;
+    // 插值：把两次事件之间经过的所有格子都设为拖动的目标状态
+    final steps =
+        ((a.$1 - b.$1).abs() > (a.$2 - b.$2).abs()
+                ? (a.$1 - b.$1).abs()
+                : (a.$2 - b.$2).abs())
+            .round() +
+        1;
+    for (var i = 0; i <= steps; i++) {
+      final f = i / steps;
+      final x = (a.$1 + (b.$1 - a.$1) * f).round();
+      final y = (a.$2 + (b.$2 - a.$2) * f).round();
+      final day = _dayOf(x, y, offset, mdays);
+      if (day >= 1) _setSel(day, _batchDragOn);
     }
   }
 
@@ -535,26 +549,42 @@ class _CalendarPageState extends State<CalendarPage> {
                                           child: GestureDetector(
                                             behavior: HitTestBehavior
                                                 .translucent,
-                                            onTapDown: (d) => _onBatchGesture(
-                                                d.localPosition,
-                                                gw,
-                                                offset,
-                                                mdays,
-                                                isUpdate: false),
-                                            onPanStart: (d) => _onBatchGesture(
-                                                d.localPosition,
-                                                gw,
-                                                offset,
-                                                mdays,
-                                                isUpdate: false),
-                                            onPanUpdate: (d) => _onBatchGesture(
-                                                d.localPosition,
-                                                gw,
-                                                offset,
-                                                mdays,
-                                                isUpdate: true),
+                                            onTapDown: (d) {
+                                              final g = _gridAt(
+                                                  d.localPosition, gw);
+                                              if (g == null) return;
+                                              final day = _dayOf(g.$1, g.$2,
+                                                  offset, mdays);
+                                              if (day >= 1) {
+                                                // 点按：切换该日
+                                                _setSel(
+                                                    day,
+                                                    !_batchSel
+                                                        .contains(day));
+                                              }
+                                            },
+                                            onPanStart: (d) {
+                                              final g = _gridAt(
+                                                  d.localPosition, gw);
+                                              if (g == null) return;
+                                              final day = _dayOf(g.$1, g.$2,
+                                                  offset, mdays);
+                                              if (day < 1) return;
+                                              // 拖动的目标状态 = 起始格相反
+                                              _batchDragOn = !_batchSel
+                                                  .contains(day);
+                                              _setSel(day, _batchDragOn);
+                                              _batchLastPos = d.localPosition;
+                                            },
+                                            onPanUpdate: (d) {
+                                              final last = _batchLastPos;
+                                              if (last == null) return;
+                                              _dragTo(last, d.localPosition,
+                                                  gw, offset, mdays);
+                                              _batchLastPos = d.localPosition;
+                                            },
                                             onPanEnd: (_) =>
-                                                _lastSelIdx = -1,
+                                                _batchLastPos = null,
                                           ),
                                         ),
                                       ],

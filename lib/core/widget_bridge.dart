@@ -11,14 +11,14 @@ class WidgetBridge {
   static const _channel = MethodChannel('com.xintiao.widget');
 
   static const accentHex = [
-    '#6DF0A8',
-    '#FFE28A',
-    '#A8D0FF',
-    '#FFACAC',
-    '#DDBEFF',
-    '#FFD3E4',
-    '#7DF5E0',
-    '#EDF2FA',
+    '#00E676',
+    '#FFC400',
+    '#40C4FF',
+    '#FF5252',
+    '#7C4DFF',
+    '#FF80AB',
+    '#1DE9B6',
+    '#CFD8DC',
   ];
 
   static Future<void> push(AppStore store, DateTime now) async {

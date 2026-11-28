@@ -16,14 +16,14 @@ class AppTheme {
   ];
 
   static const accents = [
-    Color(0xFF6DF0A8),
-    Color(0xFFFFE28A),
-    Color(0xFFA8D0FF),
-    Color(0xFFFFACAC),
-    Color(0xFFDDBEFF),
-    Color(0xFFFFD3E4),
-    Color(0xFF7DF5E0),
-    Color(0xFFEDF2FA),
+    Color(0xFF00E676),
+    Color(0xFFFFC400),
+    Color(0xFF40C4FF),
+    Color(0xFFFF5252),
+    Color(0xFF7C4DFF),
+    Color(0xFFFF80AB),
+    Color(0xFF1DE9B6),
+    Color(0xFFCFD8DC),
   ];
 
   static const darkBgs = [

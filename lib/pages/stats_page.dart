@@ -16,6 +16,7 @@ class StatsPage extends StatefulWidget {
 
 class _StatsPageState extends State<StatsPage> {
   int _tab = 0;
+  int? _selDay; // 点按柱状图选中的日期
 
   @override
   Widget build(BuildContext context) {
@@ -413,7 +414,12 @@ class _StatsPageState extends State<StatsPage> {
                               mainAxisAlignment:
                                   MainAxisAlignment.spaceBetween,
                               children: [
-                                Text('今日 ¥${todayVal.toStringAsFixed(2)}',
+                                Text(
+                                    _selDay != null &&
+                                            _selDay! >= 1 &&
+                                            _selDay! <= totals.length
+                                        ? '${now.month}月${_selDay}日 ¥${totals[_selDay! - 1].toStringAsFixed(2)}'
+                                        : '今日 ¥${todayVal.toStringAsFixed(2)}',
                                     style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w700,
@@ -432,29 +438,55 @@ class _StatsPageState extends State<StatsPage> {
                             const SizedBox(height: 4),
                           ],
                           SizedBox(
-                            height: 180,
-                            child: CustomPaint(
-                              size: Size.infinite,
-                              painter: _tab == 0
-                                  ? _DayBarsPainter(
-                                      totals: totals,
-                                      today: now.day,
-                                      color: accent,
-                                      dimColor: dim,
-                                    )
-                                  : _BarsPainter(
+                            height: 200,
+                            child: _tab == 0
+                                ? LayoutBuilder(
+                                    builder: (lctx, cons) =>
+                                        GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTapUp: (d) {
+                                        final n = totals.length;
+                                        if (n == 0) return;
+                                        final w = cons.maxWidth;
+                                        final slot = (w - 30) / n;
+                                        final day = ((d.localPosition.dx - 30) /
+                                                slot)
+                                            .floor() +
+                                            1;
+                                        setState(() {
+                                          _selDay = (day >= 1 && day <= n)
+                                              ? day
+                                              : null;
+                                        });
+                                      },
+                                      child: CustomPaint(
+                                        size: Size.infinite,
+                                        painter: _DayBarsPainter(
+                                          totals: totals,
+                                          today: now.day,
+                                          selDay: _selDay,
+                                          color: accent,
+                                          dimColor: dim,
+                                          lineColor: C.line(context),
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                : CustomPaint(
+                                    size: Size.infinite,
+                                    painter: _BarsPainter(
                                       values: monthVals,
                                       labels: monthLabels,
                                       accent: accent,
                                       lineColor: C.line(context),
                                       dimColor: dim,
                                     ),
-                            ),
+                                  ),
                           ),
                           if (_tab == 0) ...[
                             const SizedBox(height: 4),
                             Text(
-                              '每天一根柱子 = 当天收入 · 金色 = 今天 · 越高赚得越多',
+                              '点击柱子查看当天金额 · 金色 = 今天 · 白框 = 已选中',
                               style: TextStyle(fontSize: 10, color: dim),
                             ),
                           ],
@@ -839,13 +871,17 @@ class _PiePainter extends CustomPainter {
 class _DayBarsPainter extends CustomPainter {
   final List<double> totals;
   final int today;
+  final int? selDay;
   final Color color;
   final Color dimColor;
+  final Color lineColor;
   _DayBarsPainter({
     required this.totals,
     required this.today,
+    this.selDay,
     required this.color,
     required this.dimColor,
+    required this.lineColor,
   });
 
   @override
@@ -853,40 +889,67 @@ class _DayBarsPainter extends CustomPainter {
     if (totals.isEmpty) return;
     final maxY = totals.fold<double>(1, (a, b) => a > b ? a : b);
     final n = totals.length;
-    final slot = size.width / n;
+    const left = 34.0; // y 轴标签区
+    const bottom = 20.0; // 日期标签区
+    const top = 6.0;
+    final chartW = size.width - left;
+    final chartH = size.height - bottom - top;
+    final slot = chartW / n;
     final barW = (slot * 0.55).clamp(2.0, 9.0);
+
+    final tp = TextPainter(textDirection: TextDirection.ltr);
+    // 坐标轴网格线 + y 轴刻度
+    final grid = Paint()
+      ..color = lineColor
+      ..strokeWidth = 0.6;
+    for (var i = 0; i <= 2; i++) {
+      final f = i / 2;
+      final y = top + chartH * (1 - f);
+      canvas.drawLine(Offset(left, y), Offset(size.width, y), grid);
+      final label = (maxY * f).toStringAsFixed(1);
+      tp.text = TextSpan(
+          text: label, style: TextStyle(fontSize: 8, color: dimColor));
+      tp.layout();
+      tp.paint(canvas, Offset(left - tp.width - 4, y - tp.height / 2));
+    }
+
     final paint = Paint()..style = PaintingStyle.fill;
+    final border = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..color = Colors.white;
     for (var i = 0; i < n; i++) {
-      final h = totals[i] / maxY * (size.height - 26);
-      final x = i * slot + (slot - barW) / 2;
+      final h = totals[i] / maxY * chartH;
+      final x = left + i * slot + (slot - barW) / 2;
       final r = RRect.fromRectAndRadius(
-        Rect.fromLTWH(x, size.height - 26 - h, barW, h),
+        Rect.fromLTWH(x, top + chartH - h, barW, h),
         const Radius.circular(2),
       );
-      paint.color = (i + 1 == today)
-          ? const Color(0xFFFFDB70)
-          : color.withAlpha(190);
+      final isToday = i + 1 == today;
+      final isSel = i + 1 == selDay;
+      paint.color = isToday
+          ? const Color(0xFFFFC400)
+          : color.withAlpha(200);
       canvas.drawRRect(r, paint);
-    }
-    final tp = TextPainter(textDirection: TextDirection.ltr);
-    for (var i = 0; i < n; i++) {
+      if (isSel && !isToday) canvas.drawRRect(r, border);
+      // 日期标签
       tp.text = TextSpan(
           text: '${i + 1}',
           style: TextStyle(
               fontSize: 8,
-              fontWeight: (i + 1 == today)
-                  ? FontWeight.w700
-                  : FontWeight.w400,
-              color:
-                  (i + 1 == today) ? const Color(0xFFFFDB70) : dimColor));
+              fontWeight:
+                  isToday ? FontWeight.w700 : FontWeight.w400,
+              color: isToday ? const Color(0xFFFFC400) : dimColor));
       tp.layout();
       tp.paint(
           canvas,
-          Offset(i * slot + slot / 2 - tp.width / 2, size.height - 12));
+          Offset(x + barW / 2 - tp.width / 2, top + chartH + 3));
     }
   }
 
   @override
   bool shouldRepaint(covariant _DayBarsPainter old) =>
-      old.totals != totals || old.today != today;
+      old.totals != totals ||
+      old.today != today ||
+      old.selDay != selDay;
 }
