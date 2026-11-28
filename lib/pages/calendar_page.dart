@@ -36,7 +36,8 @@ class _CalendarPageState extends State<CalendarPage> {
   bool _batchMode = false;
   final Set<int> _batchSel = {};
   Offset? _batchLastPos;
-  int _batchLastDir = 0; // -1 左/上, 1 右/下, 0 无
+  int _batchLastDx = 0; // 上次横向方向：-1 左, 1 右
+  int _batchLastDy = 0; // 上次纵向方向：-1 上, 1 下
 
   (int, int)? _gridAt(Offset pos, double gw) {
     final cellW = (gw - 24) / 7;
@@ -59,16 +60,21 @@ class _CalendarPageState extends State<CalendarPage> {
     if (a == null || b == null) return;
     var changed = false;
     final dx = to.dx - from.dx;
-    final newDir = dx > 2 ? 1 : (dx < -2 ? -1 : _batchLastDir);
-    // 方向翻转：折返点所在格再切换一次（把“滑到头那个”也取消/选中）
-    if (_batchLastDir != 0 && newDir != 0 && newDir != _batchLastDir) {
+    final dy = to.dy - from.dy;
+    final ndx = dx > 2 ? 1 : (dx < -2 ? -1 : 0);
+    final ndy = dy > 2 ? 1 : (dy < -2 ? -1 : 0);
+    // 横向或纵向任一方向发生折返：折返点所在格再切换一次（滑到头的格子跟着取消/选中）
+    final flip = (ndx != 0 && _batchLastDx != 0 && ndx != _batchLastDx) ||
+        (ndy != 0 && _batchLastDy != 0 && ndy != _batchLastDy);
+    if (flip) {
       final d0 = _dayOf(a.$1, a.$2, offset, mdays);
       if (d0 >= 1) {
         if (!_batchSel.remove(d0)) _batchSel.add(d0);
         changed = true;
       }
     }
-    _batchLastDir = newDir;
+    if (ndx != 0) _batchLastDx = ndx;
+    if (ndy != 0) _batchLastDy = ndy;
     // 插值：从起点到终点经过的每个格子都切换（跳过起点 i=0，避免重复翻转）
     final steps =
         ((a.$1 - b.$1).abs() > (a.$2 - b.$2).abs()
@@ -584,7 +590,8 @@ class _CalendarPageState extends State<CalendarPage> {
                                                 }
                                               });
                                               _batchLastPos = d.localPosition;
-                                              _batchLastDir = 0;
+                                              _batchLastDx = 0;
+                                              _batchLastDy = 0;
                                             },
                                             onPanUpdate: (d) {
                                               final last = _batchLastPos;
@@ -596,7 +603,8 @@ class _CalendarPageState extends State<CalendarPage> {
                                             },
                                             onPanEnd: (_) {
                                               _batchLastPos = null;
-                                              _batchLastDir = 0;
+                                              _batchLastDx = 0;
+                                              _batchLastDy = 0;
                                             },
                                           ),
                                         ),
