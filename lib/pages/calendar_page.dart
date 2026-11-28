@@ -32,11 +32,11 @@ class _CalendarPageState extends State<CalendarPage> {
   int _specialCount = 0;
   bool _ocrBusy = false;
 
-  // 批量标记模式：在日历上点选/划选日期（方向画笔：右划选中、左划取消、单点切换）
+  // 批量标记模式：在日历上点选/划选日期（经过即切换：划到未选=选中，划到已选=取消，任意方向）
   bool _batchMode = false;
   final Set<int> _batchSel = {};
-  bool _batchDragOn = true;
   Offset? _batchLastPos;
+  int _batchLastDir = 0; // -1 左/上, 1 右/下, 0 无
 
   (int, int)? _gridAt(Offset pos, double gw) {
     final cellW = (gw - 24) / 7;
@@ -53,35 +53,39 @@ class _CalendarPageState extends State<CalendarPage> {
     return day;
   }
 
-  void _dragTo(Offset from, Offset to, double gw, int offset, int mdays) {
+  void _dragToggle(Offset from, Offset to, double gw, int offset, int mdays) {
     final a = _gridAt(from, gw);
     final b = _gridAt(to, gw);
     if (a == null || b == null) return;
-    // 方向决定本次模式：右=选中，左=取消；插值补全经过的所有格子
+    var changed = false;
     final dx = to.dx - from.dx;
-    if (dx > 2) {
-      _batchDragOn = true;
-    } else if (dx < -2) {
-      _batchDragOn = false;
+    final newDir = dx > 2 ? 1 : (dx < -2 ? -1 : _batchLastDir);
+    // 方向翻转：折返点所在格再切换一次（把“滑到头那个”也取消/选中）
+    if (_batchLastDir != 0 && newDir != 0 && newDir != _batchLastDir) {
+      final d0 = _dayOf(a.$1, a.$2, offset, mdays);
+      if (d0 >= 1) {
+        if (!_batchSel.remove(d0)) _batchSel.add(d0);
+        changed = true;
+      }
     }
+    _batchLastDir = newDir;
+    // 插值：从起点到终点经过的每个格子都切换（跳过起点 i=0，避免重复翻转）
     final steps =
         ((a.$1 - b.$1).abs() > (a.$2 - b.$2).abs()
                 ? (a.$1 - b.$1).abs()
                 : (a.$2 - b.$2).abs())
             .round() +
         1;
-    var changed = false;
-    for (var i = 0; i <= steps; i++) {
+    for (var i = 1; i <= steps; i++) {
       final f = i / steps;
       final x = (a.$1 + (b.$1 - a.$1) * f).round();
       final y = (a.$2 + (b.$2 - a.$2) * f).round();
       final day = _dayOf(x, y, offset, mdays);
       if (day < 1) continue;
-      if (_batchDragOn) {
-        if (_batchSel.add(day)) changed = true;
-      } else {
-        if (_batchSel.remove(day)) changed = true;
+      if (!_batchSel.remove(day)) {
+        _batchSel.add(day);
       }
+      changed = true;
     }
     if (changed) setState(() {}); // 每次滑动事件只刷新一次，保持丝滑
   }
@@ -574,26 +578,26 @@ class _CalendarPageState extends State<CalendarPage> {
                                               final day = _dayOf(g.$1, g.$2,
                                                   offset, mdays);
                                               if (day < 1) return;
-                                              _batchDragOn = !_batchSel
-                                                  .contains(day);
                                               setState(() {
-                                                if (_batchDragOn) {
+                                                if (!_batchSel.remove(day)) {
                                                   _batchSel.add(day);
-                                                } else {
-                                                  _batchSel.remove(day);
                                                 }
                                               });
                                               _batchLastPos = d.localPosition;
+                                              _batchLastDir = 0;
                                             },
                                             onPanUpdate: (d) {
                                               final last = _batchLastPos;
                                               if (last == null) return;
-                                              _dragTo(last, d.localPosition,
-                                                  gw, offset, mdays);
+                                              _dragToggle(last,
+                                                  d.localPosition, gw,
+                                                  offset, mdays);
                                               _batchLastPos = d.localPosition;
                                             },
-                                            onPanEnd: (_) =>
-                                                _batchLastPos = null,
+                                            onPanEnd: (_) {
+                                              _batchLastPos = null;
+                                              _batchLastDir = 0;
+                                            },
                                           ),
                                         ),
                                       ],
