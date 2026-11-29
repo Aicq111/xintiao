@@ -27,15 +27,12 @@ class XinTiaoApp extends StatelessWidget {
       listenable: store,
       builder: (context, _) {
         final s = store.state;
-        final mode = s.themeMode == 0
-            ? ThemeMode.system
-            : (s.themeMode == 1 ? ThemeMode.dark : ThemeMode.light);
+        // 固定浅色外观（明亮清爽，主题色只用于强调位）
         return MaterialApp(
           title: '薪跳',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.build(s.accentIdx, Brightness.light),
-          darkTheme: AppTheme.build(s.accentIdx, Brightness.dark),
-          themeMode: mode,
+          themeMode: ThemeMode.light,
           // 中文界面：时间/日期选择器等系统组件显示中文
           locale: const Locale('zh', 'CN'),
           supportedLocales: const [Locale('zh', 'CN'), Locale('en')],

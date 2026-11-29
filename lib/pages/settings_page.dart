@@ -61,7 +61,7 @@ class SettingsPage extends StatelessWidget {
                     () => Navigator.push(context,
                         MaterialPageRoute(builder: (_) => DisplaySettingsPage(store: store)))),
                 _row(context, '🎨', '主题',
-                    '${AppTheme.accentNames[s.accentIdx]} · ${_themeModeName(s.themeMode)}',
+                    '${AppTheme.accentNames[s.accentIdx]} · 明亮浅色',
                     () => Navigator.push(context,
                         MaterialPageRoute(builder: (_) => ThemeSettingsPage(store: store)))),
               ]),
@@ -619,55 +619,6 @@ class ThemeSettingsPage extends StatelessWidget {
                     Text('普通文字保持清晰易读，重点数字与强调内容随主题色变化',
                         style: TextStyle(
                             fontSize: 11, color: C.dim(context))),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text('外观',
-                  style: TextStyle(fontSize: 12, color: C.dim(context))),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  color: C.card(context),
-                  border: Border.all(color: C.line(context)),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    for (final e in const [
-                      ('跟随系统', 0),
-                      ('深色', 1),
-                      ('浅色', 2)
-                    ])
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () =>
-                              store.update((st) => st.themeMode = e.$2),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: s.themeMode == e.$2
-                                  ? C.accentDim(context)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                            child: Text(
-                              e.$1,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: s.themeMode == e.$2
-                                    ? FontWeight.w700
-                                    : FontWeight.w400,
-                                color: s.themeMode == e.$2
-                                    ? accent
-                                    : C.dim(context),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
                   ],
                 ),
               ),

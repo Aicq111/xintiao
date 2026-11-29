@@ -59,6 +59,8 @@ class _CalendarPageState extends State<CalendarPage> {
     final a = _gridAt(from, gw);
     final b = _gridAt(to, gw);
     if (a == null || b == null) return;
+    // 手指停留在同一格（微抖）：不切换，根治长按反复闪烁
+    if (a.$1 == b.$1 && a.$2 == b.$2) return;
     var changed = false;
     final dx = to.dx - from.dx;
     final dy = to.dy - from.dy;

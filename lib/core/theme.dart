@@ -16,14 +16,14 @@ class AppTheme {
   ];
 
   static const accents = [
-    Color(0xFF00E676),
-    Color(0xFFFFC400),
-    Color(0xFF40C4FF),
-    Color(0xFFFF5252),
-    Color(0xFF7C4DFF),
-    Color(0xFFFF80AB),
-    Color(0xFF1DE9B6),
-    Color(0xFFCFD8DC),
+    Color(0xFF00FF87),
+    Color(0xFFFFD700),
+    Color(0xFF4DC9FF),
+    Color(0xFFFF6B6B),
+    Color(0xFF8E6BFF),
+    Color(0xFFFF9EC0),
+    Color(0xFF2AFFC8),
+    Color(0xFFE8EDF2),
   ];
 
   static const darkBgs = [
@@ -37,15 +37,16 @@ class AppTheme {
     Color(0xFF131820),
   ];
 
+  // 固定浅色：背景统一中性白，主题色只用于强调位（数字/按钮/高亮）
   static const lightBgs = [
-    Color(0xFFF5F7FB),
-    Color(0xFFFBF8F0),
-    Color(0xFFF4F7FC),
-    Color(0xFFFBF5F5),
-    Color(0xFFF7F4FD),
-    Color(0xFFFBF5F8),
-    Color(0xFFF2FAFA),
-    Color(0xFFF6F8FA),
+    Color(0xFFF8FAFC),
+    Color(0xFFF8FAFC),
+    Color(0xFFF8FAFC),
+    Color(0xFFF8FAFC),
+    Color(0xFFF8FAFC),
+    Color(0xFFF8FAFC),
+    Color(0xFFF8FAFC),
+    Color(0xFFF8FAFC),
   ];
 
   static ThemeData build(int accentIdx, Brightness brightness) {
@@ -75,7 +76,7 @@ class C {
       isDark(c) ? const Color(0xFFB4C8E0) : const Color(0xFF64748B);
 
   static Color gold(BuildContext c) =>
-      isDark(c) ? const Color(0xFFF5C451) : const Color(0xFFA67C00);
+      isDark(c) ? const Color(0xFFFFD700) : const Color(0xFFD9A800);
 
   static Color blue(BuildContext c) =>
       isDark(c) ? const Color(0xFF60A5FA) : const Color(0xFF2F6FDE);
@@ -84,7 +85,7 @@ class C {
       isDark(c) ? const Color(0xFFF87171) : const Color(0xFFDC2626);
 
   static Color goldDim(BuildContext c) =>
-      isDark(c) ? const Color(0x24F5C451) : const Color(0xFFF7EFD8);
+      isDark(c) ? const Color(0x24FFD700) : const Color(0xFFFFF4D6);
 
   static Color blueDim(BuildContext c) =>
       isDark(c) ? const Color(0x2660A5FA) : const Color(0xFFE3EDFB);
