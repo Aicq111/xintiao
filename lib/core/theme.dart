@@ -27,14 +27,14 @@ class AppTheme {
   ];
 
   static const darkBgs = [
-    Color(0xFF2E8B5E),
-    Color(0xFF8A6D20),
-    Color(0xFF2E5C8A),
-    Color(0xFF96333F),
-    Color(0xFF6A4FA0),
-    Color(0xFF8F4470),
-    Color(0xFF2E7C7A),
-    Color(0xFF5A6A80),
+    Color(0xFF0E2419),
+    Color(0xFF241D06),
+    Color(0xFF0C1C30),
+    Color(0xFF2C0F13),
+    Color(0xFF1A1130),
+    Color(0xFF290F1E),
+    Color(0xFF07201F),
+    Color(0xFF131820),
   ];
 
   static const lightBgs = [

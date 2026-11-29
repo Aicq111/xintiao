@@ -590,6 +590,39 @@ class ThemeSettingsPage extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 20),
+              Text('字体效果预览',
+                  style: TextStyle(fontSize: 12, color: C.dim(context))),
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: C.card(context),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: C.line(context)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('¥ 520.1314 元',
+                        style: TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w800,
+                            color: accent,
+                            fontFeatures: const [
+                              FontFeature.tabularFigures()
+                            ])),
+                    const SizedBox(height: 6),
+                    Text('薪跳 · 让每一秒都有价值 💰',
+                        style: TextStyle(fontSize: 13, color: accent)),
+                    const SizedBox(height: 6),
+                    Text('普通文字保持清晰易读，重点数字与强调内容随主题色变化',
+                        style: TextStyle(
+                            fontSize: 11, color: C.dim(context))),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
               Text('外观',
                   style: TextStyle(fontSize: 12, color: C.dim(context))),
               const SizedBox(height: 8),

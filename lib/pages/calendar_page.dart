@@ -38,6 +38,7 @@ class _CalendarPageState extends State<CalendarPage> {
   Offset? _batchLastPos;
   int _batchLastDx = 0; // 上次横向方向：-1 左, 1 右
   int _batchLastDy = 0; // 上次纵向方向：-1 上, 1 下
+  bool _batchPanMoved = false;
 
   (int, int)? _gridAt(Offset pos, double gw) {
     final cellW = (gw - 24) / 7;
@@ -562,14 +563,15 @@ class _CalendarPageState extends State<CalendarPage> {
                                           child: GestureDetector(
                                             behavior: HitTestBehavior
                                                 .translucent,
-                                            onTapDown: (d) {
+                                            onTapUp: (d) {
+                                              if (_batchPanMoved) return;
                                               final g = _gridAt(
                                                   d.localPosition, gw);
                                               if (g == null) return;
                                               final day = _dayOf(g.$1, g.$2,
                                                   offset, mdays);
                                               if (day < 1) return;
-                                              // 单点：切换该日（选中的取消，未选的选中）
+                                              // 单点：切换该日（抬起时才触发，长按不抖动）
                                               setState(() {
                                                 if (!_batchSel
                                                     .remove(day)) {
@@ -578,24 +580,34 @@ class _CalendarPageState extends State<CalendarPage> {
                                               });
                                             },
                                             onPanStart: (d) {
-                                              final g = _gridAt(
-                                                  d.localPosition, gw);
-                                              if (g == null) return;
-                                              final day = _dayOf(g.$1, g.$2,
-                                                  offset, mdays);
-                                              if (day < 1) return;
-                                              setState(() {
-                                                if (!_batchSel.remove(day)) {
-                                                  _batchSel.add(day);
-                                                }
-                                              });
                                               _batchLastPos = d.localPosition;
                                               _batchLastDx = 0;
                                               _batchLastDy = 0;
+                                              _batchPanMoved = false;
                                             },
                                             onPanUpdate: (d) {
                                               final last = _batchLastPos;
                                               if (last == null) return;
+                                              if (!_batchPanMoved) {
+                                                // 第一次真正移动：切换起始格一次
+                                                _batchPanMoved = true;
+                                                final g = _gridAt(last, gw);
+                                                if (g != null) {
+                                                  final day = _dayOf(
+                                                      g.$1,
+                                                      g.$2,
+                                                      offset,
+                                                      mdays);
+                                                  if (day >= 1) {
+                                                    setState(() {
+                                                      if (!_batchSel.remove(
+                                                          day)) {
+                                                        _batchSel.add(day);
+                                                      }
+                                                    });
+                                                  }
+                                                }
+                                              }
                                               _dragToggle(last,
                                                   d.localPosition, gw,
                                                   offset, mdays);
@@ -605,6 +617,7 @@ class _CalendarPageState extends State<CalendarPage> {
                                               _batchLastPos = null;
                                               _batchLastDx = 0;
                                               _batchLastDy = 0;
+                                              _batchPanMoved = false;
                                             },
                                           ),
                                         ),
@@ -688,53 +701,55 @@ class _CalendarPageState extends State<CalendarPage> {
                     ),
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
-                child: Wrap(
-                  spacing: 10,
-                  runSpacing: 4,
-                  children: [
-                    _legend(context, '班次', accent),
-                    _legend(context, '休', dim),
-                    _legend(context, '加班 1.5×', C.gold(context)),
-                    _legend(context, '加班 2×+', C.red(context)),
-                    _legend(context, '请假', dim),
-                    _legend(context, '调休', C.blue(context)),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: C.card(context),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: C.line(context)),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              if (!_batchMode)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 4,
                     children: [
-                      Expanded(
-                        child: Text(
-                          '本月计薪 ${_billableHours.round()} 小时 · 特殊日 $_specialCount 处\n按排班自动汇总 · 加班计入 / 请假调休扣除',
-                          style: TextStyle(
-                              fontSize: 12, color: dim, height: 1.6),
-                        ),
-                      ),
-                      Text('节假日标注',
-                          style: TextStyle(fontSize: 11, color: dim)),
-                      const SizedBox(width: 6),
-                      Switch(
-                        value: s.holidayMark,
-                        activeColor: accent,
-                        onChanged: (v) =>
-                            widget.store.update((st) => st.holidayMark = v),
-                      ),
+                      _legend(context, '班次', accent),
+                      _legend(context, '休', dim),
+                      _legend(context, '加班 1.5×', C.gold(context)),
+                      _legend(context, '加班 2×+', C.red(context)),
+                      _legend(context, '请假', dim),
+                      _legend(context, '调休', C.blue(context)),
                     ],
                   ),
                 ),
-              ),
+              if (!_batchMode)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: C.card(context),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: C.line(context)),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '本月计薪 ${_billableHours.round()} 小时 · 特殊日 $_specialCount 处\n按排班自动汇总 · 加班计入 / 请假调休扣除',
+                            style: TextStyle(
+                                fontSize: 12, color: dim, height: 1.6),
+                          ),
+                        ),
+                        Text('节假日标注',
+                            style: TextStyle(fontSize: 11, color: dim)),
+                        const SizedBox(width: 6),
+                        Switch(
+                          value: s.holidayMark,
+                          activeColor: accent,
+                          onChanged: (v) => widget.store
+                              .update((st) => st.holidayMark = v),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
