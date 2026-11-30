@@ -52,8 +52,14 @@ class AppTheme {
   static ThemeData build(int accentIdx, Brightness brightness) {
     final accent = accents[accentIdx];
     final dark = brightness == Brightness.dark;
-    final scheme =
-        ColorScheme.fromSeed(seedColor: accent, brightness: brightness);
+    // 关键：直接用原色，不用 fromSeed 自动调灰（fromSeed 会把鲜艳色淡化）
+    final scheme = ColorScheme.fromSeed(
+      seedColor: accent,
+      brightness: brightness,
+    ).copyWith(
+      primary: accent,
+      secondary: accent,
+    );
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,

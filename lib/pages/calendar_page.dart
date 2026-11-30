@@ -36,9 +36,10 @@ class _CalendarPageState extends State<CalendarPage> {
   bool _batchMode = false;
   final Set<int> _batchSel = {};
   Offset? _batchLastPos;
+  Offset? _batchDownPos;
   int _batchLastDx = 0; // 上次横向方向：-1 左, 1 右
   int _batchLastDy = 0; // 上次纵向方向：-1 上, 1 下
-  bool _batchPanMoved = false;
+  bool _batchMoved = false;
 
   (int, int)? _gridAt(Offset pos, double gw) {
     final cellW = (gw - 24) / 7;
@@ -562,38 +563,30 @@ class _CalendarPageState extends State<CalendarPage> {
                                       children: [
                                         grid,
                                         Positioned.fill(
-                                          child: GestureDetector(
+                                          child: Listener(
                                             behavior: HitTestBehavior
                                                 .translucent,
-                                            onTapUp: (d) {
-                                              if (_batchPanMoved) return;
-                                              final g = _gridAt(
-                                                  d.localPosition, gw);
-                                              if (g == null) return;
-                                              final day = _dayOf(g.$1, g.$2,
-                                                  offset, mdays);
-                                              if (day < 1) return;
-                                              // 单点：切换该日（抬起时才触发，长按不抖动）
-                                              setState(() {
-                                                if (!_batchSel
-                                                    .remove(day)) {
-                                                  _batchSel.add(day);
-                                                }
-                                              });
-                                            },
-                                            onPanStart: (d) {
-                                              _batchLastPos = d.localPosition;
+                                            onPointerDown: (e) {
+                                              _batchDownPos =
+                                                  e.localPosition;
+                                              _batchLastPos =
+                                                  e.localPosition;
                                               _batchLastDx = 0;
                                               _batchLastDy = 0;
-                                              _batchPanMoved = false;
+                                              _batchMoved = false;
                                             },
-                                            onPanUpdate: (d) {
-                                              final last = _batchLastPos;
-                                              if (last == null) return;
-                                              if (!_batchPanMoved) {
-                                                // 第一次真正移动：切换起始格一次
-                                                _batchPanMoved = true;
-                                                final g = _gridAt(last, gw);
+                                            onPointerMove: (e) {
+                                              final down = _batchDownPos;
+                                              if (down == null) return;
+                                              final moved =
+                                                  (e.localPosition - down)
+                                                          .distance >
+                                                      8;
+                                              if (moved && !_batchMoved) {
+                                                // 首次真正移动：切换起点格一次
+                                                _batchMoved = true;
+                                                final g =
+                                                    _gridAt(down, gw);
                                                 if (g != null) {
                                                   final day = _dayOf(
                                                       g.$1,
@@ -610,16 +603,51 @@ class _CalendarPageState extends State<CalendarPage> {
                                                   }
                                                 }
                                               }
-                                              _dragToggle(last,
-                                                  d.localPosition, gw,
-                                                  offset, mdays);
-                                              _batchLastPos = d.localPosition;
+                                              if (_batchMoved) {
+                                                final last = _batchLastPos;
+                                                if (last != null) {
+                                                  _dragToggle(
+                                                      last,
+                                                      e.localPosition,
+                                                      gw,
+                                                      offset,
+                                                      mdays);
+                                                }
+                                              }
+                                              _batchLastPos =
+                                                  e.localPosition;
                                             },
-                                            onPanEnd: (_) {
+                                            onPointerUp: (e) {
+                                              if (!_batchMoved) {
+                                                // 单点：切换该日
+                                                final g = _gridAt(
+                                                    e.localPosition, gw);
+                                                if (g != null) {
+                                                  final day = _dayOf(
+                                                      g.$1,
+                                                      g.$2,
+                                                      offset,
+                                                      mdays);
+                                                  if (day >= 1) {
+                                                    setState(() {
+                                                      if (!_batchSel.remove(
+                                                          day)) {
+                                                        _batchSel.add(day);
+                                                      }
+                                                    });
+                                                  }
+                                                }
+                                              }
+                                              _batchDownPos = null;
                                               _batchLastPos = null;
                                               _batchLastDx = 0;
                                               _batchLastDy = 0;
-                                              _batchPanMoved = false;
+                                              _batchMoved = false;
+                                            },
+                                            onPointerCancel: (_) {
+                                              _batchDownPos = null;
+                                              _batchLastPos = null;
+                                              _batchMoved = false;
                                             },
                                           ),
                                         ),
@@ -899,7 +927,7 @@ class _CalendarPageState extends State<CalendarPage> {
         : ((isToday || spColor != null) ? 1.4 : 0.8);
     final dayColor = rest ? C.dim(c) : null;
     return GestureDetector(
-      onTap: () => _openDay(dayNum),
+      onTap: _batchMode ? null : () => _openDay(dayNum),
       child: Container(
         height: 49,
         decoration: BoxDecoration(
