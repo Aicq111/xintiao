@@ -65,8 +65,9 @@ class _CalendarPageState extends State<CalendarPage> {
     var changed = false;
     final dx = to.dx - from.dx;
     final dy = to.dy - from.dy;
-    final ndx = dx > 2 ? 1 : (dx < -2 ? -1 : 0);
-    final ndy = dy > 2 ? 1 : (dy < -2 ? -1 : 0);
+    // 折返需明确移动 14px 以上才算（停顿/微抖不算折返，避免误切停顿格）
+    final ndx = dx > 14 ? 1 : (dx < -14 ? -1 : 0);
+    final ndy = dy > 14 ? 1 : (dy < -14 ? -1 : 0);
     // 横向或纵向任一方向发生折返：折返点所在格再切换一次（滑到头的格子跟着取消/选中）
     final flip = (ndx != 0 && _batchLastDx != 0 && ndx != _batchLastDx) ||
         (ndy != 0 && _batchLastDy != 0 && ndy != _batchLastDy);
@@ -582,48 +583,31 @@ class _CalendarPageState extends State<CalendarPage> {
                                             onPointerMove: (e) {
                                               final down = _batchDownPos;
                                               if (down == null) return;
-                                              final moved =
-                                                  (e.localPosition - down)
-                                                          .distance >
-                                                      8;
-                                              if (moved && !_batchMoved) {
-                                                // 首次真正移动：切换起点格一次
+                                              // 移动超过 12px 才算拖动（按下不动作，停顿/微抖不误切）
+                                              if (!_batchMoved) {
+                                                if ((e.localPosition - down)
+                                                        .distance <=
+                                                    12) {
+                                                  return;
+                                                }
                                                 _batchMoved = true;
-                                                final g =
-                                                    _gridAt(down, gw);
-                                                if (g != null) {
-                                                  final day = _dayOf(
-                                                      g.$1,
-                                                      g.$2,
-                                                      offset,
-                                                      mdays);
-                                                  if (day >= 1) {
-                                                    setState(() {
-                                                      if (!_batchSel.remove(
-                                                          day)) {
-                                                        _batchSel.add(day);
-                                                      }
-                                                    });
-                                                  }
-                                                }
+                                                _batchLastPos = down;
                                               }
-                                              if (_batchMoved) {
-                                                final last = _batchLastPos;
-                                                if (last != null) {
-                                                  _dragToggle(
-                                                      last,
-                                                      e.localPosition,
-                                                      gw,
-                                                      offset,
-                                                      mdays);
-                                                }
+                                              final last = _batchLastPos;
+                                              if (last != null) {
+                                                _dragToggle(
+                                                    last,
+                                                    e.localPosition,
+                                                    gw,
+                                                    offset,
+                                                    mdays);
                                               }
                                               _batchLastPos =
                                                   e.localPosition;
                                             },
                                             onPointerUp: (e) {
                                               if (!_batchMoved) {
-                                                // 单点：切换该日
+                                                // 单点（未拖动）：只切换手指所在的这一格
                                                 final g = _gridAt(
                                                     e.localPosition, gw);
                                                 if (g != null) {
