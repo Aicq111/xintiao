@@ -79,17 +79,21 @@ class _CalendarPageState extends State<CalendarPage> {
     }
     if (ndx != 0) _batchLastDx = ndx;
     if (ndy != 0) _batchLastDy = ndy;
-    // 插值：从起点到终点经过的每个格子都切换（跳过起点 i=0，避免重复翻转）
+    // 插值：从起点到终点逐格步进，每个格子只切换一次（去重，避免切换两次抵消）
+    final dxc = b.$1 - a.$1;
+    final dyc = b.$2 - a.$2;
     final steps =
-        ((a.$1 - b.$1).abs() > (a.$2 - b.$2).abs()
-                ? (a.$1 - b.$1).abs()
-                : (a.$2 - b.$2).abs())
-            .round() +
-        1;
+        (dxc.abs() > dyc.abs() ? dxc.abs() : dyc.abs());
+    if (steps <= 0) return;
+    var lastX = a.$1, lastY = a.$2;
     for (var i = 1; i <= steps; i++) {
-      final f = i / steps;
-      final x = (a.$1 + (b.$1 - a.$1) * f).round();
-      final y = (a.$2 + (b.$2 - a.$2) * f).round();
+      final fx = a.$1 + dxc * i / steps;
+      final fy = a.$2 + dyc * i / steps;
+      final x = fx.round();
+      final y = fy.round();
+      if (x == lastX && y == lastY) continue; // 同一格不重复切换
+      lastX = x;
+      lastY = y;
       final day = _dayOf(x, y, offset, mdays);
       if (day < 1) continue;
       if (!_batchSel.remove(day)) {
