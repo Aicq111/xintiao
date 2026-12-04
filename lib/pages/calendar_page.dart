@@ -41,7 +41,6 @@ class _CalendarPageState extends State<CalendarPage> {
   int _batchLastDx = 0; // 上次横向方向：-1 左, 1 右
   int _batchLastDy = 0; // 上次纵向方向：-1 上, 1 下
   bool _batchMoved = false;
-  bool? _batchDragMode; // 本次手势的目标状态：true=选中 false=取消 null=未定
 
   (int, int)? _gridAt(Offset pos, double gw) {
     final cellW = (gw - 24) / 7;
@@ -64,20 +63,7 @@ class _CalendarPageState extends State<CalendarPage> {
     if (a == null || b == null) return;
     // 手指停留在同一格（微抖）：不处理，根治长按反复闪烁
     if (a.$1 == b.$1 && a.$2 == b.$2) return;
-    final dx = to.dx - from.dx;
-    final dy = to.dy - from.dy;
-    // 折返需明确移动 14px 以上才算（停顿/微抖不算折返）；折返则翻转本次手势目标
-    final ndx = dx > 14 ? 1 : (dx < -14 ? -1 : 0);
-    final ndy = dy > 14 ? 1 : (dy < -14 ? -1 : 0);
-    final flip = (ndx != 0 && _batchLastDx != 0 && ndx != _batchLastDx) ||
-        (ndy != 0 && _batchLastDy != 0 && ndy != _batchLastDy);
-    if (ndx != 0) _batchLastDx = ndx;
-    if (ndy != 0) _batchLastDy = ndy;
-    if (flip && _batchDragMode != null) {
-      _batchDragMode = !_batchDragMode!; // 滑回去 = 取消，再滑回 = 选中
-    }
-    final on = _batchDragMode ?? true;
-    // 插值：从起点到终点逐格步进，每个格子按目标状态设置一次（去重，结果一致）
+    // 相册式拖选：拖动只选中，不取消；取消交给单点，误触交给撤销
     final dxc = b.$1 - a.$1;
     final dyc = b.$2 - a.$2;
     final steps = (dxc.abs() > dyc.abs() ? dxc.abs() : dyc.abs());
@@ -94,11 +80,7 @@ class _CalendarPageState extends State<CalendarPage> {
       lastY = y;
       final day = _dayOf(x, y, offset, mdays);
       if (day < 1) continue;
-      if (on) {
-        if (_batchSel.add(day)) changed = true;
-      } else {
-        if (_batchSel.remove(day)) changed = true;
-      }
+      if (_batchSel.add(day)) changed = true;
     }
     if (changed) setState(() {}); // 每次滑动事件只刷新一次，保持丝滑
   }
@@ -601,7 +583,6 @@ class _CalendarPageState extends State<CalendarPage> {
                                               _batchLastDx = 0;
                                               _batchLastDy = 0;
                                               _batchMoved = false;
-                                              _batchDragMode = null;
                                             },
                                             onPointerMove: (e) {
                                               final down = _batchDownPos;
@@ -614,7 +595,7 @@ class _CalendarPageState extends State<CalendarPage> {
                                                   return;
                                                 }
                                                 _batchMoved = true;
-                                                // 手势目标 = 起点格当前状态的相反（斗地主式选牌）
+                                                // 相册式：拖动从起点格开始选中
                                                 final g =
                                                     _gridAt(down, gw);
                                                 if (g != null) {
@@ -624,16 +605,8 @@ class _CalendarPageState extends State<CalendarPage> {
                                                       offset,
                                                       mdays);
                                                   if (day >= 1) {
-                                                    _batchDragMode =
-                                                        !_batchSel.contains(
-                                                            day);
                                                     setState(() {
-                                                      if (_batchDragMode!) {
-                                                        _batchSel.add(day);
-                                                      } else {
-                                                        _batchSel
-                                                            .remove(day);
-                                                      }
+                                                      _batchSel.add(day);
                                                     });
                                                   }
                                                 }
@@ -677,13 +650,11 @@ class _CalendarPageState extends State<CalendarPage> {
                                               _batchLastDx = 0;
                                               _batchLastDy = 0;
                                               _batchMoved = false;
-                                              _batchDragMode = null;
                                             },
                                             onPointerCancel: (_) {
                                               _batchDownPos = null;
                                               _batchLastPos = null;
                                               _batchMoved = false;
-                                              _batchDragMode = null;
                                             },
                                           ),
                                         ),
@@ -978,29 +949,40 @@ class _CalendarPageState extends State<CalendarPage> {
               ? [BoxShadow(color: accent.withAlpha(50), blurRadius: 10)]
               : null,
         ),
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                '$dayNum',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight:
-                      isToday ? FontWeight.w800 : FontWeight.w600,
-                  color: dayColor,
-                ),
+        child: Stack(
+          children: [
+            Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    '$dayNum',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight:
+                          isToday ? FontWeight.w800 : FontWeight.w600,
+                      color: dayColor,
+                    ),
+                  ),
+                  Text(
+                    showLabel,
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      color: labelColor,
+                    ),
+                  ),
+                ],
               ),
-              Text(
-                showLabel,
-                style: TextStyle(
-                  fontSize: 9,
-                  fontWeight: FontWeight.w700,
-                  color: labelColor,
-                ),
+            ),
+            if (selected)
+              Positioned(
+                top: 2,
+                right: 3,
+                child: Icon(Icons.check_circle,
+                    size: 12, color: accent),
               ),
-            ],
-          ),
+          ],
         ),
       ),
     );
