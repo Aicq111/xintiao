@@ -191,7 +191,7 @@ class AppState {
   Map<String, SpecialDayData> specials; // 'y-m-d'
   int minUnitIdx; // 0元 1角 2分 3厘 4毫
   bool autoPrecision; // 自动提升精度：所选单位下每秒跳不动时，自动用更细单位显示
-  int accentIdx; // 0..3
+  int accentIdx; // 0..7
   int themeMode; // 0 跟随系统 1 深色 2 浅色
   int payDay; // 发薪日（1..28）
   String payRule; // 'day' | 'lastWorkday'
@@ -199,6 +199,8 @@ class AppState {
   int frameRateMode; // 0 跟随系统 1 锁定60Hz
   Map<String, bool> widgetFlags; // 小组件显示项开关
   String widgetIncome; // 小组件目标收入：'all' 或收入名
+  String scheduleSnapshot; // 排班配置快照（锁定日之前的旧排班）
+  String lockedDate; // 排班变更锁定日 'yyyy-MM-dd'（空 = 未锁定）
 
   AppState({
     List<IncomeData>? incomes,
@@ -214,6 +216,8 @@ class AppState {
     this.frameRateMode = 0,
     Map<String, bool>? widgetFlags,
     this.widgetIncome = 'all',
+    this.scheduleSnapshot = '',
+    this.lockedDate = '',
   })  : incomes = incomes ?? [IncomeData(name: '主工资', amountYuan: 5000)],
         specials = specials ?? {},
         widgetFlags = widgetFlags ??
@@ -265,6 +269,8 @@ class AppState {
         'frame': frameRateMode,
         'widgetFlags': widgetFlags,
         'widgetIncome': widgetIncome,
+        'scheduleSnapshot': scheduleSnapshot,
+        'lockedDate': lockedDate,
       };
 
   factory AppState.fromJson(Map<String, dynamic> j) => AppState(
@@ -287,6 +293,8 @@ class AppState {
         widgetFlags: (j['widgetFlags'] as Map? ?? {})
             .map((k, v) => MapEntry(k as String, v as bool)),
         widgetIncome: j['widgetIncome'] as String? ?? 'all',
+        scheduleSnapshot: j['scheduleSnapshot'] as String? ?? '',
+        lockedDate: j['lockedDate'] as String? ?? '',
       );
 }
 
@@ -314,7 +322,18 @@ class AppStore extends ChangeNotifier {
   }
 
   void update(void Function(AppState s) fn) {
+    // 记录变更前排班配置：用于检测排班变更并锁定旧收益
+    final oldSnap = state.scheduleSnapshot.isEmpty
+        ? jsonEncode(state.schedule.toJson())
+        : state.scheduleSnapshot;
     fn(state);
+    final newSnap = jsonEncode(state.schedule.toJson());
+    if (newSnap != oldSnap) {
+      // 排班变更：锁定到今天（此前收益按旧排班冻结，之后按新排班计算）
+      final now = DateTime.now();
+      state.scheduleSnapshot = oldSnap;
+      state.lockedDate = '${now.year}-${now.month}-${now.day}';
+    }
     save();
     notifyListeners();
   }
@@ -329,6 +348,32 @@ class AppStore extends ChangeNotifier {
   ScheduleMode get engineMode => state.schedule.engineMode;
 
   ScheduleCfg get cfg => state.schedule.cfg;
+
+  /// 锁定日之前的旧排班配置（无锁定返回 null）
+  ScheduleCfg? get lockedCfg {
+    if (state.lockedDate.isEmpty || state.scheduleSnapshot.isEmpty) {
+      return null;
+    }
+    try {
+      final sd = ScheduleData.fromJson(
+          jsonDecode(state.scheduleSnapshot) as Map<String, dynamic>);
+      return sd.cfg;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 排班变更锁定日（无锁定返回 null）
+  DateTime? get lockDate {
+    if (state.lockedDate.isEmpty) return null;
+    final p = state.lockedDate.split('-');
+    if (p.length != 3) return null;
+    final y = int.tryParse(p[0]);
+    final m = int.tryParse(p[1]);
+    final d = int.tryParse(p[2]);
+    if (y == null || m == null || d == null) return null;
+    return DateTime(y, m, d);
+  }
 
   Map<String, SpecialDay> get engineSpecials =>
       state.specials.map((k, v) => MapEntry(k, v.toEngine()));

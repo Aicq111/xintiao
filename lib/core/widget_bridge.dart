@@ -11,14 +11,14 @@ class WidgetBridge {
   static const _channel = MethodChannel('com.xintiao.widget');
 
   static const accentHex = [
-    '#34D399',
-    '#FFC107',
-    '#60A5FA',
-    '#F87171',
-    '#B388FF',
-    '#F2A6C4',
-    '#2DD4BF',
-    '#C9D3E4',
+    '#34C759',
+    '#FFB300',
+    '#4A9EFF',
+    '#FF6E6E',
+    '#8B5CF6',
+    '#F78FB3',
+    '#14C9C9',
+    '#A8B3C5',
   ];
 
   static Future<void> push(AppStore store, DateTime now) async {
@@ -30,9 +30,10 @@ class WidgetBridge {
       final cfg = store.cfg;
       final nowMin = now.hour * 60 + now.minute + now.second / 60;
 
-      int totalOf(Income inc) => accumulateSince(
+      int totalOf(Income inc) => accumulateSinceLocked(
           start: inc.startDay, now: now, mode: mode, specials: specials,
-          income: inc, cfg: cfg);
+          income: inc, cfg: cfg, oldCfg: store.lockedCfg,
+          lockDate: store.lockDate);
       int todayOf(Income inc) => accumulate(
           year: now.year, month: now.month, fromDay: now.day, toDay: now.day,
           mode: mode, specials: specials, income: inc, endMinute: nowMin,
@@ -50,9 +51,10 @@ class WidgetBridge {
       for (final inc in viewIncomes) {
         totalMillis += totalOf(inc);
         todayMillis += todayOf(inc);
-        monthMillis += accumulateSince(
+        monthMillis += accumulateSinceLocked(
             start: DateTime(now.year, now.month, 1), now: now, mode: mode,
-            specials: specials, income: inc, cfg: cfg);
+            specials: specials, income: inc, cfg: cfg,
+            oldCfg: store.lockedCfg, lockDate: store.lockDate);
       }
 
       // 状态

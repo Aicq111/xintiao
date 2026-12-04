@@ -50,13 +50,15 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  int _valueOf(Income inc) => accumulateSince(
+  int _valueOf(Income inc) => accumulateSinceLocked(
         start: inc.startDay,
         now: _now,
         mode: widget.store.engineMode,
         specials: widget.store.engineSpecials,
         income: inc,
         cfg: widget.store.cfg,
+        oldCfg: widget.store.lockedCfg,
+        lockDate: widget.store.lockDate,
       );
 
   int _todayOf(Income inc) => accumulate(

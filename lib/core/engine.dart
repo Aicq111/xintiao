@@ -439,3 +439,46 @@ int accumulateSince({
   }
   return total;
 }
+
+/// 带排班快照的累计：锁定日之前按旧排班、锁定日（含）之后按新排班。
+/// 解决「修改排班后已赚的钱被回溯重算」问题。
+int accumulateSinceLocked({
+  required DateTime start,
+  required DateTime now,
+  required ScheduleMode mode,
+  required Map<String, SpecialDay> specials,
+  required Income income,
+  required ScheduleCfg cfg,
+  ScheduleCfg? oldCfg,
+  DateTime? lockDate,
+}) {
+  if (oldCfg == null ||
+      lockDate == null ||
+      lockDate.isAfter(now) ||
+      !lockDate.isAfter(start)) {
+    return accumulateSince(
+        start: start,
+        now: now,
+        mode: mode,
+        specials: specials,
+        income: income,
+        cfg: cfg);
+  }
+  // 锁定日之前：旧排班（锁到 0 点，锁定日当天不计入）
+  final before = accumulateSince(
+      start: start,
+      now: lockDate,
+      mode: oldCfg.mode,
+      specials: specials,
+      income: income,
+      cfg: oldCfg);
+  // 锁定日（含）之后：新排班
+  final after = accumulateSince(
+      start: lockDate,
+      now: now,
+      mode: mode,
+      specials: specials,
+      income: income,
+      cfg: cfg);
+  return before + after;
+}

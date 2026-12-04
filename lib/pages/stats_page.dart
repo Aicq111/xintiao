@@ -29,6 +29,8 @@ class _StatsPageState extends State<StatsPage> {
         final mode = widget.store.engineMode;
         final specials = widget.store.engineSpecials;
         final cfg = widget.store.cfg;
+        final oldCfg = widget.store.lockedCfg;
+        final lockDate = widget.store.lockDate;
         final accent = Theme.of(context).colorScheme.primary;
         final dim = C.dim(context);
 
@@ -45,16 +47,20 @@ class _StatsPageState extends State<StatsPage> {
                 inc.startDay.month == now.month &&
                 d < inc.startDay.day;
             if (!beforeStart) {
+              // 锁定日之前的日期按旧排班计算
+              final dayOld = lockDate != null &&
+                  oldCfg != null &&
+                  DateTime(now.year, now.month, d).isBefore(lockDate);
               v = accumulate(
                     year: now.year,
                     month: now.month,
                     fromDay: d,
                     toDay: d,
-                    mode: mode,
+                    mode: dayOld ? oldCfg.mode : mode,
                     specials: specials,
                     income: inc,
                     endMinute: d == days ? nowMin : null,
-                    cfg: cfg,
+                    cfg: dayOld ? oldCfg : cfg,
                   ) /
                   10000.0;
             }
@@ -139,16 +145,16 @@ class _StatsPageState extends State<StatsPage> {
                 inc.startDay.month == mt.month) {
               fromD = inc.startDay.day;
             }
-            total += accumulate(
-                  year: mt.year,
-                  month: mt.month,
-                  fromDay: fromD,
-                  toDay: isCur ? now.day : md,
+            final mtEnd = DateTime(mt.year, mt.month, md, 23, 59);
+            total += accumulateSinceLocked(
+                  start: DateTime(mt.year, mt.month, fromD),
+                  now: isCur ? now : mtEnd,
                   mode: mode,
                   specials: specials,
                   income: inc,
-                  endMinute: isCur ? nowMin : null,
                   cfg: cfg,
+                  oldCfg: oldCfg,
+                  lockDate: lockDate,
                 ) /
                 10000.0;
           }
@@ -166,18 +172,18 @@ class _StatsPageState extends State<StatsPage> {
         final monthSum =
             incomeMonthTotals.fold<double>(0, (a, b) => a + b);
 
-        // 本月预计（整月完整计薪）
+        // 本月预计（整月完整计薪，含排班快照）
         var monthProjection = 0.0;
         for (final inc in incomes) {
-          monthProjection += accumulate(
-                year: now.year,
-                month: now.month,
-                fromDay: 1,
-                toDay: days,
+          monthProjection += accumulateSinceLocked(
+                start: DateTime(now.year, now.month, 1),
+                now: DateTime(now.year, now.month, days, 23, 59),
                 mode: mode,
                 specials: specials,
                 income: inc,
                 cfg: cfg,
+                oldCfg: oldCfg,
+                lockDate: lockDate,
               ) /
               10000.0;
         }

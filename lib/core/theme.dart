@@ -5,25 +5,25 @@ import 'package:flutter/material.dart';
 
 class AppTheme {
   static const accentNames = [
-    '翡翠绿',
-    '财富金',
-    '天空蓝',
-    '中国红',
-    '紫气东来',
-    '玫瑰金',
-    '青碧',
-    '铂金银',
+    '招财绿',
+    '琥珀金',
+    '晴空蓝',
+    '珊瑚红',
+    '星空紫',
+    '樱花粉',
+    '湖水青',
+    '月光银',
   ];
 
   static const accents = [
-    Color(0xFF34D399),
-    Color(0xFFFFC107),
-    Color(0xFF60A5FA),
-    Color(0xFFF87171),
-    Color(0xFFB388FF),
-    Color(0xFFF2A6C4),
-    Color(0xFF2DD4BF),
-    Color(0xFFC9D3E4),
+    Color(0xFF34C759),
+    Color(0xFFFFB300),
+    Color(0xFF4A9EFF),
+    Color(0xFFFF6E6E),
+    Color(0xFF8B5CF6),
+    Color(0xFFF78FB3),
+    Color(0xFF14C9C9),
+    Color(0xFFA8B3C5),
   ];
 
   static const darkBgs = [

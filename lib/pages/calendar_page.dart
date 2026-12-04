@@ -40,6 +40,7 @@ class _CalendarPageState extends State<CalendarPage> {
   int _batchLastDx = 0; // 上次横向方向：-1 左, 1 右
   int _batchLastDy = 0; // 上次纵向方向：-1 上, 1 下
   bool _batchMoved = false;
+  bool? _batchDragMode; // 本次手势的目标状态：true=选中 false=取消 null=未定
 
   (int, int)? _gridAt(Offset pos, double gw) {
     final cellW = (gw - 24) / 7;
@@ -60,47 +61,43 @@ class _CalendarPageState extends State<CalendarPage> {
     final a = _gridAt(from, gw);
     final b = _gridAt(to, gw);
     if (a == null || b == null) return;
-    // 手指停留在同一格（微抖）：不切换，根治长按反复闪烁
+    // 手指停留在同一格（微抖）：不处理，根治长按反复闪烁
     if (a.$1 == b.$1 && a.$2 == b.$2) return;
-    var changed = false;
     final dx = to.dx - from.dx;
     final dy = to.dy - from.dy;
-    // 折返需明确移动 14px 以上才算（停顿/微抖不算折返，避免误切停顿格）
+    // 折返需明确移动 14px 以上才算（停顿/微抖不算折返）；折返则翻转本次手势目标
     final ndx = dx > 14 ? 1 : (dx < -14 ? -1 : 0);
     final ndy = dy > 14 ? 1 : (dy < -14 ? -1 : 0);
-    // 横向或纵向任一方向发生折返：折返点所在格再切换一次（滑到头的格子跟着取消/选中）
     final flip = (ndx != 0 && _batchLastDx != 0 && ndx != _batchLastDx) ||
         (ndy != 0 && _batchLastDy != 0 && ndy != _batchLastDy);
-    if (flip) {
-      final d0 = _dayOf(a.$1, a.$2, offset, mdays);
-      if (d0 >= 1) {
-        if (!_batchSel.remove(d0)) _batchSel.add(d0);
-        changed = true;
-      }
-    }
     if (ndx != 0) _batchLastDx = ndx;
     if (ndy != 0) _batchLastDy = ndy;
-    // 插值：从起点到终点逐格步进，每个格子只切换一次（去重，避免切换两次抵消）
+    if (flip && _batchDragMode != null) {
+      _batchDragMode = !_batchDragMode!; // 滑回去 = 取消，再滑回 = 选中
+    }
+    final on = _batchDragMode ?? true;
+    // 插值：从起点到终点逐格步进，每个格子按目标状态设置一次（去重，结果一致）
     final dxc = b.$1 - a.$1;
     final dyc = b.$2 - a.$2;
-    final steps =
-        (dxc.abs() > dyc.abs() ? dxc.abs() : dyc.abs());
+    final steps = (dxc.abs() > dyc.abs() ? dxc.abs() : dyc.abs());
     if (steps <= 0) return;
+    var changed = false;
     var lastX = a.$1, lastY = a.$2;
     for (var i = 1; i <= steps; i++) {
       final fx = a.$1 + dxc * i / steps;
       final fy = a.$2 + dyc * i / steps;
       final x = fx.round();
       final y = fy.round();
-      if (x == lastX && y == lastY) continue; // 同一格不重复切换
+      if (x == lastX && y == lastY) continue; // 同一格不重复处理
       lastX = x;
       lastY = y;
       final day = _dayOf(x, y, offset, mdays);
       if (day < 1) continue;
-      if (!_batchSel.remove(day)) {
-        _batchSel.add(day);
+      if (on) {
+        if (_batchSel.add(day)) changed = true;
+      } else {
+        if (_batchSel.remove(day)) changed = true;
       }
-      changed = true;
     }
     if (changed) setState(() {}); // 每次滑动事件只刷新一次，保持丝滑
   }
@@ -312,6 +309,13 @@ class _CalendarPageState extends State<CalendarPage> {
         shiftForDay(widget.store.engineMode, date, widget.store.cfg);
     final key = _key(day);
     final existing = widget.store.state.specials[key];
+    // 锁定日之前的日期按旧排班计算当天收入
+    final lockDate = widget.store.lockDate;
+    final dayOld = lockDate != null &&
+        widget.store.lockedCfg != null &&
+        date.isBefore(lockDate);
+    final dayCfg = dayOld ? widget.store.lockedCfg : widget.store.cfg;
+    final dayMode = dayOld ? widget.store.lockedCfg!.mode : widget.store.engineMode;
     final dayMillis = widget.store.engineIncomes.fold<int>(
         0,
         (a, b) =>
@@ -321,10 +325,10 @@ class _CalendarPageState extends State<CalendarPage> {
                 month: date.month,
                 fromDay: date.day,
                 toDay: date.day,
-                mode: widget.store.engineMode,
+                mode: dayMode,
                 specials: widget.store.engineSpecials,
                 income: b,
-                cfg: widget.store.cfg));
+                cfg: dayCfg));
     final result = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,
@@ -579,6 +583,7 @@ class _CalendarPageState extends State<CalendarPage> {
                                               _batchLastDx = 0;
                                               _batchLastDy = 0;
                                               _batchMoved = false;
+                                              _batchDragMode = null;
                                             },
                                             onPointerMove: (e) {
                                               final down = _batchDownPos;
@@ -591,6 +596,29 @@ class _CalendarPageState extends State<CalendarPage> {
                                                   return;
                                                 }
                                                 _batchMoved = true;
+                                                // 手势目标 = 起点格当前状态的相反（斗地主式选牌）
+                                                final g =
+                                                    _gridAt(down, gw);
+                                                if (g != null) {
+                                                  final day = _dayOf(
+                                                      g.$1,
+                                                      g.$2,
+                                                      offset,
+                                                      mdays);
+                                                  if (day >= 1) {
+                                                    _batchDragMode =
+                                                        !_batchSel.contains(
+                                                            day);
+                                                    setState(() {
+                                                      if (_batchDragMode!) {
+                                                        _batchSel.add(day);
+                                                      } else {
+                                                        _batchSel
+                                                            .remove(day);
+                                                      }
+                                                    });
+                                                  }
+                                                }
                                                 _batchLastPos = down;
                                               }
                                               final last = _batchLastPos;
@@ -631,11 +659,13 @@ class _CalendarPageState extends State<CalendarPage> {
                                               _batchLastDx = 0;
                                               _batchLastDy = 0;
                                               _batchMoved = false;
+                                              _batchDragMode = null;
                                             },
                                             onPointerCancel: (_) {
                                               _batchDownPos = null;
                                               _batchLastPos = null;
                                               _batchMoved = false;
+                                              _batchDragMode = null;
                                             },
                                           ),
                                         ),
