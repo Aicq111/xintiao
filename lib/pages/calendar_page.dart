@@ -35,6 +35,7 @@ class _CalendarPageState extends State<CalendarPage> {
   // 批量标记模式：在日历上点选/划选日期（经过即切换：划到未选=选中，划到已选=取消，任意方向）
   bool _batchMode = false;
   final Set<int> _batchSel = {};
+  final List<Set<int>> _batchHistory = []; // 每次手势前的快照（用于撤销）
   Offset? _batchLastPos;
   Offset? _batchDownPos;
   int _batchLastDx = 0; // 上次横向方向：-1 左, 1 右
@@ -100,6 +101,16 @@ class _CalendarPageState extends State<CalendarPage> {
       }
     }
     if (changed) setState(() {}); // 每次滑动事件只刷新一次，保持丝滑
+  }
+
+  void _undoBatch() {
+    if (_batchHistory.isEmpty) return;
+    setState(() {
+      final prev = _batchHistory.removeLast();
+      _batchSel
+        ..clear()
+        ..addAll(prev);
+    });
   }
 
   void _applyBatch(String type, double mult) {
@@ -576,6 +587,13 @@ class _CalendarPageState extends State<CalendarPage> {
                                             behavior: HitTestBehavior
                                                 .translucent,
                                             onPointerDown: (e) {
+                                              // 手势前快照：误触可一键撤销
+                                              _batchHistory
+                                                  .add(Set.of(_batchSel));
+                                              if (_batchHistory.length >
+                                                  30) {
+                                                _batchHistory.removeAt(0);
+                                              }
                                               _batchDownPos =
                                                   e.localPosition;
                                               _batchLastPos =
@@ -739,6 +757,7 @@ class _CalendarPageState extends State<CalendarPage> {
                             _batchChip('请假整天', () => _applyBatch('leave', 1.0)),
                             _batchChip('调休', () => _applyBatch('off', 1.0)),
                             _batchChip('清除标记', () => _applyBatch('clear', 1.0)),
+                            _batchChip('↩ 撤销', _undoBatch),
                             _batchChip('取消', () => setState(() {
                                   _batchMode = false;
                                   _batchSel.clear();
