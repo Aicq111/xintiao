@@ -626,22 +626,37 @@ class _CalendarPageState extends State<CalendarPage> {
                                             },
                                             onPointerUp: (e) {
                                               if (!_batchMoved) {
-                                                // 单点（未拖动）：只切换手指所在的这一格
-                                                final g = _gridAt(
-                                                    e.localPosition, gw);
-                                                if (g != null) {
-                                                  final day = _dayOf(
-                                                      g.$1,
-                                                      g.$2,
-                                                      offset,
-                                                      mdays);
-                                                  if (day >= 1) {
-                                                    setState(() {
-                                                      if (!_batchSel.remove(
-                                                          day)) {
-                                                        _batchSel.add(day);
-                                                      }
-                                                    });
+                                                // 单点：边缘防误触（落在格子边缘附近视为不精准，忽略）
+                                                final cellW = (gw - 24) / 7;
+                                                const cellH = 53.0;
+                                                final fx = (e.localPosition.dx /
+                                                        cellW) %
+                                                    1;
+                                                final fy = (e.localPosition.dy /
+                                                        cellH) %
+                                                    1;
+                                                if (fx < 0.14 ||
+                                                    fx > 0.86 ||
+                                                    fy < 0.18 ||
+                                                    fy > 0.82) {
+                                                  // 边缘：忽略，避免碰到隔壁日期误选
+                                                } else {
+                                                  final g = _gridAt(
+                                                      e.localPosition, gw);
+                                                  if (g != null) {
+                                                    final day = _dayOf(
+                                                        g.$1,
+                                                        g.$2,
+                                                        offset,
+                                                        mdays);
+                                                    if (day >= 1) {
+                                                      setState(() {
+                                                        if (!_batchSel.remove(
+                                                            day)) {
+                                                          _batchSel.add(day);
+                                                        }
+                                                      });
+                                                    }
                                                   }
                                                 }
                                               }
@@ -1036,6 +1051,16 @@ class _DaySheetState extends State<_DaySheet> {
     _sub = _leaveSubOf(e);
   }
 
+  String _dayMoneyLabel() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final date = DateTime(
+        widget.date.year, widget.date.month, widget.date.day);
+    if (date.isBefore(today)) return '当日已得收入（已确定）';
+    if (date == today) return '今日收入（截至当前）';
+    return '当日预计收入';
+  }
+
   String _leaveSubOf(SpecialDayData? d) {
     if (d == null) return '整天';
     if (d.leaveStart <= 0 && d.leaveEnd >= 1440) return '整天';
@@ -1137,7 +1162,8 @@ class _DaySheetState extends State<_DaySheet> {
               children: [
                 Icon(Icons.payments_outlined, size: 16, color: accent),
                 const SizedBox(width: 6),
-                Text('当日预计收入',
+                Text(
+                    _dayMoneyLabel(),
                     style: TextStyle(fontSize: 12, color: C.dim(context))),
                 const Spacer(),
                 Text(

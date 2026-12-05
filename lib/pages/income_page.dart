@@ -231,6 +231,7 @@ class _IncomeSheetState extends State<_IncomeSheet> {
   late String _period;
   late bool _follow;
   late bool _participate;
+  late DateTime _startDay;
 
   @override
   void initState() {
@@ -242,6 +243,8 @@ class _IncomeSheetState extends State<_IncomeSheet> {
     _period = e?.period ?? 'monthly';
     _follow = e?.followSchedule ?? false;
     _participate = e?.participateMultiplier ?? false;
+    _startDay = e?.startDay ??
+        DateTime(DateTime.now().year, DateTime.now().month, 1);
   }
 
   @override
@@ -264,8 +267,7 @@ class _IncomeSheetState extends State<_IncomeSheet> {
         followSchedule: _period == 'monthly' && _follow,
         participateMultiplier: _participate,
         enabled: widget.existing?.enabled ?? true,
-        startDay: widget.existing?.startDay ??
-            DateTime(DateTime.now().year, DateTime.now().month, 1),
+        startDay: _startDay,
       ),
     );
   }
@@ -333,6 +335,31 @@ class _IncomeSheetState extends State<_IncomeSheet> {
               activeColor: accent,
               onChanged: (v) => setState(() => _participate = v),
             ),
+          _label('累计起点（入职/起算日）'),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: _startDay,
+                firstDate: DateTime(2015, 1, 1),
+                lastDate: DateTime.now(),
+                helpText: '选择累计起点（如入职日期）',
+              );
+              if (picked != null) {
+                setState(() => _startDay = picked);
+              }
+            },
+            icon: Icon(Icons.event, size: 16, color: accent),
+            label: Text(
+              '${_startDay.year} 年 ${_startDay.month} 月 ${_startDay.day} 日',
+              style: TextStyle(fontSize: 13, color: accent),
+            ),
+          ),
+          Text(
+            '改成入职日期后，从那天起按排班折算的全部收入会一次性计入累计；\n过去的收入显示为「已得」，不再按当前时间增长。',
+            style: TextStyle(
+                fontSize: 11, color: C.dim(context), height: 1.6),
+          ),
           const SizedBox(height: 8),
           Row(
             children: [
