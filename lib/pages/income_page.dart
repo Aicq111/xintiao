@@ -232,6 +232,7 @@ class _IncomeSheetState extends State<_IncomeSheet> {
   late bool _follow;
   late bool _participate;
   late DateTime _startDay;
+  late Map<String, double> _bonuses;
 
   @override
   void initState() {
@@ -245,6 +246,45 @@ class _IncomeSheetState extends State<_IncomeSheet> {
     _participate = e?.participateMultiplier ?? false;
     _startDay = e?.startDay ??
         DateTime(DateTime.now().year, DateTime.now().month, 1);
+    _bonuses = Map.of(e?.bonuses ?? {});
+  }
+
+  Future<void> _addBonus() async {
+    final pickedMonth = await showDatePicker(
+      context: context,
+      initialDate: DateTime(DateTime.now().year, DateTime.now().month, 1),
+      firstDate: DateTime(2015, 1, 1),
+      lastDate: DateTime(2100, 1, 1),
+      helpText: '选择绩效所属月份',
+    );
+    if (pickedMonth == null || !mounted) return;
+    final ctrl = TextEditingController();
+    final amt = await showDialog<double>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+            '${pickedMonth.year} 年 ${pickedMonth.month} 月绩效（元）'),
+        content: TextField(
+          controller: ctrl,
+          keyboardType: TextInputType.number,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: '如 800'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(ctx, double.tryParse(ctrl.text.trim())),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+    if (amt != null && amt > 0) {
+      setState(() =>
+          _bonuses['${pickedMonth.year}-${pickedMonth.month}'] = amt);
+    }
   }
 
   @override
@@ -268,6 +308,7 @@ class _IncomeSheetState extends State<_IncomeSheet> {
         participateMultiplier: _participate,
         enabled: widget.existing?.enabled ?? true,
         startDay: _startDay,
+        bonuses: _bonuses,
       ),
     );
   }
@@ -357,6 +398,35 @@ class _IncomeSheetState extends State<_IncomeSheet> {
           ),
           Text(
             '改成入职日期后，从那天起按排班折算的全部收入会一次性计入累计；\n过去的收入显示为「已得」，不再按当前时间增长。',
+            style: TextStyle(
+                fontSize: 11, color: C.dim(context), height: 1.6),
+          ),
+          _label('月度绩效（每月不同，可选填）'),
+          for (final k in _bonuses.keys.toList()..sort())
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${k.split('-')[0]} 年 ${k.split('-')[1]} 月 · ¥${_bonuses[k]!.toStringAsFixed(0)}',
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                IconButton(
+                  icon: Icon(Icons.delete_outline,
+                      size: 18, color: C.red(context)),
+                  onPressed: () =>
+                      setState(() => _bonuses.remove(k)),
+                ),
+              ],
+            ),
+          OutlinedButton.icon(
+            onPressed: _addBonus,
+            icon: const Icon(Icons.add, size: 16),
+            label: const Text('添加月度绩效'),
+          ),
+          Text(
+            '绩效按所选月份自动并入当月计薪（如 7 月绩效 800 元只算在 7 月）。',
             style: TextStyle(
                 fontSize: 11, color: C.dim(context), height: 1.6),
           ),

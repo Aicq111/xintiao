@@ -15,6 +15,10 @@ class IncomeData {
   bool participateMultiplier;
   bool enabled;
   DateTime startDay;
+  Map<String, double> bonuses; // 月度绩效：'yyyy-MM' -> 金额
+  String prevSnapshot; // 工资变更前的旧配置（锁定旧收入用）
+  String configBaseline; // 当前配置基准（用于变更检测）
+  String snapshotDate; // 工资变更锁定日 'yyyy-MM-dd'（空 = 未锁定）
 
   IncomeData({
     required this.name,
@@ -24,8 +28,30 @@ class IncomeData {
     this.participateMultiplier = true,
     this.enabled = true,
     DateTime? startDay,
-  }) : startDay = startDay ??
+    Map<String, double>? bonuses,
+    this.prevSnapshot = '',
+    this.configBaseline = '',
+    this.snapshotDate = '',
+  })  : bonuses = bonuses ?? {},
+        startDay = startDay ??
             DateTime(DateTime.now().year, DateTime.now().month, 1);
+
+  /// 某月绩效金额（元）
+  double bonusFor(int year, int month) {
+    return bonuses['$year-$month'] ?? 0;
+  }
+
+  /// 用于变更检测的配置键（不含快照字段）
+  String configKey() => jsonEncode({
+        'name': name,
+        'amount': amountYuan,
+        'period': period,
+        'follow': followSchedule,
+        'participate': participateMultiplier,
+        'enabled': enabled,
+        'startDay': startDay.toIso8601String(),
+        'bonuses': bonuses,
+      });
 
   Income toEngine() => Income(
         name: name,
@@ -34,6 +60,7 @@ class IncomeData {
         followSchedule: followSchedule,
         participateMultiplier: participateMultiplier,
         startDay: startDay,
+        bonuses: bonuses,
       );
 
   Map<String, dynamic> toJson() => {
@@ -44,6 +71,10 @@ class IncomeData {
         'participate': participateMultiplier,
         'enabled': enabled,
         'startDay': startDay.toIso8601String(),
+        'bonuses': bonuses,
+        'prevSnapshot': prevSnapshot,
+        'configBaseline': configBaseline,
+        'snapshotDate': snapshotDate,
       };
 
   factory IncomeData.fromJson(Map<String, dynamic> j) => IncomeData(
@@ -54,6 +85,11 @@ class IncomeData {
         participateMultiplier: j['participate'] as bool? ?? true,
         enabled: j['enabled'] as bool? ?? true,
         startDay: DateTime.parse(j['startDay'] as String),
+        bonuses: (j['bonuses'] as Map<String, dynamic>? ?? {})
+            .map((k, v) => MapEntry(k, (v as num).toDouble())),
+        prevSnapshot: j['prevSnapshot'] as String? ?? '',
+        configBaseline: j['configBaseline'] as String? ?? '',
+        snapshotDate: j['snapshotDate'] as String? ?? '',
       );
 }
 
@@ -334,6 +370,20 @@ class AppStore extends ChangeNotifier {
       state.scheduleSnapshot = oldSnap;
       state.lockedDate = '${now.year}-${now.month}-${now.day}';
     }
+    // 收入/工资变更：锁定旧收入（换工作/调薪后，之前赚的不变）
+    final now0 = DateTime.now();
+    for (final inc in state.incomes) {
+      final key = inc.configKey();
+      if (inc.configBaseline.isEmpty) {
+        inc.configBaseline = key; // 首次记录基准，不锁定
+        continue;
+      }
+      if (inc.configBaseline != key) {
+        inc.prevSnapshot = inc.configBaseline; // 旧配置冻结
+        inc.configBaseline = key;
+        inc.snapshotDate = '${now0.year}-${now0.month}-${now0.day}';
+      }
+    }
     save();
     notifyListeners();
   }
@@ -373,6 +423,50 @@ class AppStore extends ChangeNotifier {
     final d = int.tryParse(p[2]);
     if (y == null || m == null || d == null) return null;
     return DateTime(y, m, d);
+  }
+
+  /// 某笔收入的旧配置（工资变更前的，用于锁定日之前）
+  Income? oldIncomeOf(int idx) {
+    if (idx < 0 || idx >= state.incomes.length) return null;
+    final snap = state.incomes[idx].prevSnapshot;
+    if (snap.isEmpty) return null;
+    try {
+      final old = IncomeData.fromJson(
+          jsonDecode(snap) as Map<String, dynamic>);
+      return old.toEngine();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 某笔收入的工资变更锁定日
+  DateTime? incLockOf(int idx) {
+    if (idx < 0 || idx >= state.incomes.length) return null;
+    final s = state.incomes[idx].snapshotDate;
+    if (s.isEmpty) return null;
+    final p = s.split('-');
+    if (p.length != 3) return null;
+    final y = int.tryParse(p[0]);
+    final m = int.tryParse(p[1]);
+    final d = int.tryParse(p[2]);
+    if (y == null || m == null || d == null) return null;
+    return DateTime(y, m, d);
+  }
+
+  /// 计算某笔收入的累计（含工资快照 + 排班快照 + 月度绩效）
+  int accumulateIncome(int idx, DateTime start, DateTime now) {
+    final inc = state.incomes[idx];
+    return accumulateFull(
+      start: start,
+      now: now,
+      specials: engineSpecials,
+      income: inc.toEngine(),
+      cfg: cfg,
+      oldCfg: lockedCfg,
+      schedLock: lockDate,
+      oldIncome: oldIncomeOf(idx),
+      incLock: incLockOf(idx),
+    );
   }
 
   Map<String, SpecialDay> get engineSpecials =>

@@ -37,9 +37,10 @@ class _StatsPageState extends State<StatsPage> {
         final days = now.day;
         final nowMin = now.hour * 60 + now.minute + now.second / 60;
 
-        // 每日累计序列（元）
+        // 每日累计序列（元）—— 含工资/排班快照与月度绩效
         final series = <List<double>>[];
-        for (final inc in incomes) {
+        for (var ii = 0; ii < incomes.length; ii++) {
+          final inc = incomes[ii];
           final arr = <double>[];
           for (var d = 1; d <= days; d++) {
             var v = 0.0;
@@ -47,21 +48,12 @@ class _StatsPageState extends State<StatsPage> {
                 inc.startDay.month == now.month &&
                 d < inc.startDay.day;
             if (!beforeStart) {
-              // 锁定日之前的日期按旧排班计算
-              final dayOld = lockDate != null &&
-                  oldCfg != null &&
-                  DateTime(now.year, now.month, d).isBefore(lockDate);
-              v = accumulate(
-                    year: now.year,
-                    month: now.month,
-                    fromDay: d,
-                    toDay: d,
-                    mode: dayOld ? oldCfg.mode : mode,
-                    specials: specials,
-                    income: inc,
-                    endMinute: d == days ? nowMin : null,
-                    cfg: dayOld ? oldCfg : cfg,
-                  ) /
+              final dayEnd = d == days
+                  ? now
+                  : DateTime(now.year, now.month, d, 23, 59);
+              v = widget.store
+                      .accumulateIncome(
+                          ii, DateTime(now.year, now.month, d), dayEnd) /
                   10000.0;
             }
             arr.add(v);
@@ -136,7 +128,8 @@ class _StatsPageState extends State<StatsPage> {
           final md = daysInMonth(mt.year, mt.month);
           final isCur = i == 0;
           var total = 0.0;
-          for (final inc in incomes) {
+          for (var ii = 0; ii < incomes.length; ii++) {
+            final inc = incomes[ii];
             if (inc.startDay.isAfter(DateTime(mt.year, mt.month + 1, 0))) {
               continue;
             }
@@ -146,16 +139,10 @@ class _StatsPageState extends State<StatsPage> {
               fromD = inc.startDay.day;
             }
             final mtEnd = DateTime(mt.year, mt.month, md, 23, 59);
-            total += accumulateSinceLocked(
-                  start: DateTime(mt.year, mt.month, fromD),
-                  now: isCur ? now : mtEnd,
-                  mode: mode,
-                  specials: specials,
-                  income: inc,
-                  cfg: cfg,
-                  oldCfg: oldCfg,
-                  lockDate: lockDate,
-                ) /
+            total += widget.store
+                    .accumulateIncome(
+                        ii, DateTime(mt.year, mt.month, fromD),
+                        isCur ? now : mtEnd) /
                 10000.0;
           }
           monthVals.add(total);
@@ -172,19 +159,12 @@ class _StatsPageState extends State<StatsPage> {
         final monthSum =
             incomeMonthTotals.fold<double>(0, (a, b) => a + b);
 
-        // 本月预计（整月完整计薪，含排班快照）
+        // 本月预计（整月完整计薪，含快照与绩效）
         var monthProjection = 0.0;
-        for (final inc in incomes) {
-          monthProjection += accumulateSinceLocked(
-                start: DateTime(now.year, now.month, 1),
-                now: DateTime(now.year, now.month, days, 23, 59),
-                mode: mode,
-                specials: specials,
-                income: inc,
-                cfg: cfg,
-                oldCfg: oldCfg,
-                lockDate: lockDate,
-              ) /
+        for (var ii = 0; ii < incomes.length; ii++) {
+          monthProjection += widget.store
+                  .accumulateIncome(ii, DateTime(now.year, now.month, 1),
+                      DateTime(now.year, now.month, days, 23, 59)) /
               10000.0;
         }
 

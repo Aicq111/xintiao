@@ -30,10 +30,8 @@ class WidgetBridge {
       final cfg = store.cfg;
       final nowMin = now.hour * 60 + now.minute + now.second / 60;
 
-      int totalOf(Income inc) => accumulateSinceLocked(
-          start: inc.startDay, now: now, mode: mode, specials: specials,
-          income: inc, cfg: cfg, oldCfg: store.lockedCfg,
-          lockDate: store.lockDate);
+      int totalOf(int idx, Income inc) =>
+          store.accumulateIncome(idx, inc.startDay, now);
       int todayOf(Income inc) => accumulate(
           year: now.year, month: now.month, fromDay: now.day, toDay: now.day,
           mode: mode, specials: specials, income: inc, endMinute: nowMin,
@@ -49,12 +47,11 @@ class WidgetBridge {
 
       var totalMillis = 0, todayMillis = 0, monthMillis = 0;
       for (final inc in viewIncomes) {
-        totalMillis += totalOf(inc);
+        final idx = incomes.indexOf(inc);
+        totalMillis += totalOf(idx, inc);
         todayMillis += todayOf(inc);
-        monthMillis += accumulateSinceLocked(
-            start: DateTime(now.year, now.month, 1), now: now, mode: mode,
-            specials: specials, income: inc, cfg: cfg,
-            oldCfg: store.lockedCfg, lockDate: store.lockDate);
+        monthMillis += store.accumulateIncome(
+            idx, DateTime(now.year, now.month, 1), now);
       }
 
       // 状态
@@ -140,7 +137,7 @@ class WidgetBridge {
       // 收入明细行
       final rows = <String>[];
       for (final inc in viewIncomes) {
-        rows.add('${inc.name} ¥${s.formatMoney(totalOf(inc))}');
+        rows.add('${inc.name} ¥${s.formatMoney(totalOf(incomes.indexOf(inc), inc))}');
       }
 
       await _channel.invokeMethod('update', {

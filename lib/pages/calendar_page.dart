@@ -302,26 +302,16 @@ class _CalendarPageState extends State<CalendarPage> {
         shiftForDay(widget.store.engineMode, date, widget.store.cfg);
     final key = _key(day);
     final existing = widget.store.state.specials[key];
-    // 锁定日之前的日期按旧排班计算当天收入
-    final lockDate = widget.store.lockDate;
-    final dayOld = lockDate != null &&
-        widget.store.lockedCfg != null &&
-        date.isBefore(lockDate);
-    final dayCfg = dayOld ? widget.store.lockedCfg : widget.store.cfg;
-    final dayMode = dayOld ? widget.store.lockedCfg!.mode : widget.store.engineMode;
-    final dayMillis = widget.store.engineIncomes.fold<int>(
-        0,
-        (a, b) =>
-            a +
-            accumulate(
-                year: date.year,
-                month: date.month,
-                fromDay: date.day,
-                toDay: date.day,
-                mode: dayMode,
-                specials: widget.store.engineSpecials,
-                income: b,
-                cfg: dayCfg));
+    // 当天收入（含工资/排班快照与绩效）
+    final dayEnd = DateTime(date.year, date.month, date.day, 23, 59);
+    final dayMillis = <int>[];
+    for (var i = 0;
+        i < widget.store.state.incomes.length;
+        i++) {
+      dayMillis.add(
+          widget.store.accumulateIncome(i, date, dayEnd));
+    }
+    final dayTotal = dayMillis.fold<int>(0, (a, b) => a + b);
     final result = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,
@@ -334,7 +324,7 @@ class _CalendarPageState extends State<CalendarPage> {
         shift: shift,
         existing: existing,
         defaultShiftIdx: _defaultShiftIdx(),
-        dayMillis: dayMillis,
+        dayMillis: dayTotal,
         isHoliday: widget.store.state.holidayMark && Holidays.isHoliday(date),
         isMakeup: widget.store.state.holidayMark && Holidays.isMakeup(date),
       ),

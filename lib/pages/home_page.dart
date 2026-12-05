@@ -50,16 +50,8 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  int _valueOf(Income inc) => accumulateSinceLocked(
-        start: inc.startDay,
-        now: _now,
-        mode: widget.store.engineMode,
-        specials: widget.store.engineSpecials,
-        income: inc,
-        cfg: widget.store.cfg,
-        oldCfg: widget.store.lockedCfg,
-        lockDate: widget.store.lockDate,
-      );
+  int _valueOf(int idx, Income inc) =>
+      widget.store.accumulateIncome(idx, inc.startDay, _now);
 
   int _todayOf(Income inc) => accumulate(
         year: _now.year,
@@ -141,17 +133,21 @@ class _HomePageState extends State<HomePage> {
         final accent = Theme.of(context).colorScheme.primary;
         final dim = C.dim(context);
         final incomes = widget.store.engineIncomes;
-        final total = incomes.fold<int>(0, (a, b) => a + _valueOf(b));
-        final today = incomes.fold<int>(0, (a, b) => a + _todayOf(b));
         final monthStart = DateTime(_now.year, _now.month, 1);
-        final monthTotal = incomes.fold<int>(
-            0, (a, b) => a + _valueOf(b.copyWithStart(monthStart)));
+        var total = 0, today = 0, monthTotal = 0;
+        for (var i = 0; i < incomes.length; i++) {
+          final inc = incomes[i];
+          total += _valueOf(i, inc);
+          today += _todayOf(inc);
+          monthTotal +=
+              widget.store.accumulateIncome(i, monthStart, _now);
+        }
 
         final viewName =
             _viewIdx == 0 ? '全部收入' : incomes[_viewIdx - 1].name;
         final viewValue = _viewIdx == 0
             ? total
-            : _valueOf(incomes[_viewIdx - 1]);
+            : _valueOf(_viewIdx - 1, incomes[_viewIdx - 1]);
 
         final rate = currentRateMillisPerSec(
           now: _now,
@@ -296,9 +292,9 @@ class _HomePageState extends State<HomePage> {
                     Text('收入明细',
                         style: TextStyle(fontSize: 12, color: dim)),
                     const SizedBox(height: 8),
-                    for (final inc in incomes)
-                      _incomeRow(context, inc,
-                          follow: inc.followSchedule),
+                    for (var i = 0; i < incomes.length; i++)
+                      _incomeRow(context, i, incomes[i],
+                          follow: incomes[i].followSchedule),
                     const SizedBox(height: 30),
                   ],
                 ),
@@ -361,7 +357,8 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _incomeRow(BuildContext c, Income inc, {required bool follow}) {
+  Widget _incomeRow(BuildContext c, int idx, Income inc,
+      {required bool follow}) {
     final st = follow ? _status : '全天候';
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -394,7 +391,7 @@ class _HomePageState extends State<HomePage> {
                 style: TextStyle(fontSize: 12, color: C.dim(c)),
               ),
               Text(
-                '¥ ${widget.store.state.formatMoney(_valueOf(inc))}',
+                '¥ ${widget.store.state.formatMoney(_valueOf(idx, inc))}',
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,

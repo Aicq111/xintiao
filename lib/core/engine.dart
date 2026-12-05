@@ -169,6 +169,7 @@ class Income {
   final bool followSchedule; // 跟随排班（仅每月周期可选）
   final bool participateMultiplier; // 参与加班倍率
   final DateTime startDay; // 累计起点
+  final Map<String, double> bonuses; // 月度绩效 'yyyy-MM' -> 元
 
   const Income({
     required this.name,
@@ -177,7 +178,22 @@ class Income {
     this.followSchedule = true,
     this.participateMultiplier = true,
     required this.startDay,
+    this.bonuses = const {},
   });
+
+  /// 某月总金额（工资 + 当月绩效）
+  double amountFor(int year, int month) =>
+      amountYuan + (bonuses['$year-$month'] ?? 0);
+
+  Income copyWithStart(DateTime d) => Income(
+        name: name,
+        amountYuan: amountYuan,
+        period: period,
+        followSchedule: followSchedule,
+        participateMultiplier: participateMultiplier,
+        startDay: d,
+        bonuses: bonuses,
+      );
 }
 
 /// 计薪区间（绝对分钟，含当日倍率）
@@ -313,7 +329,9 @@ int accumulate({
   double rate; // 毫/秒
   if (income.followSchedule) {
     final baseSec = monthlyBillableSeconds(year, month, mode, cfg);
-    rate = baseSec > 0 ? income.amountYuan * 10000 / baseSec : 0;
+    rate = baseSec > 0
+        ? income.amountFor(year, month) * 10000 / baseSec
+        : 0;
   } else {
     final periodSec = switch (income.period) {
       'monthly' => days * 86400,
@@ -322,7 +340,7 @@ int accumulate({
       _ => 0,
     };
     if (periodSec == 0) return 0; // 一次性：不持续增长
-    rate = income.amountYuan * 10000 / periodSec;
+    rate = income.amountFor(year, month) * 10000 / periodSec;
   }
   var millis = 0.0;
   for (var d = fromDay; d <= toDay; d++) {
@@ -389,11 +407,15 @@ double currentRateMillisPerSec({
         'daily' => 86400,
         _ => 0,
       };
-      if (periodSec > 0) rate += inc.amountYuan * 10000 / periodSec;
+      if (periodSec > 0) {
+        rate += inc.amountFor(now.year, now.month) * 10000 / periodSec;
+      }
       continue;
     }
     final baseSec = monthlyBillableSeconds(now.year, now.month, mode, cfg);
-    final base = baseSec > 0 ? inc.amountYuan * 10000 / baseSec : 0;
+    final base = baseSec > 0
+        ? inc.amountFor(now.year, now.month) * 10000 / baseSec
+        : 0;
     final iv = ivs.where((x) => nowAbs >= x.startMinAbs && nowAbs < x.endMinAbs);
     if (iv.isEmpty) continue; // 班外 / 休息 / 请假：不涨
     final m = inc.participateMultiplier ? iv.first.mult : 1.0;
@@ -481,4 +503,48 @@ int accumulateSinceLocked({
       income: income,
       cfg: cfg);
   return before + after;
+}
+
+/// 全量累计：工资快照 + 排班快照 + 月度绩效 统一处理（按天精确切段）
+int accumulateFull({
+  required DateTime start,
+  required DateTime now,
+  required Map<String, SpecialDay> specials,
+  required Income income,
+  required ScheduleCfg cfg,
+  ScheduleCfg? oldCfg,
+  DateTime? schedLock,
+  Income? oldIncome,
+  DateTime? incLock,
+}) {
+  if (start.isAfter(now)) return 0;
+  var total = 0;
+  var cur = DateTime(start.year, start.month, start.day);
+  final last = DateTime(now.year, now.month, now.day);
+  while (!cur.isAfter(last)) {
+    final useOldInc =
+        oldIncome != null && incLock != null && cur.isBefore(incLock);
+    final useOldCfg =
+        oldCfg != null && schedLock != null && cur.isBefore(schedLock);
+    final inc = useOldInc ? oldIncome : income;
+    final scfg = useOldCfg ? oldCfg! : cfg;
+    final isLastDay = cur.year == now.year &&
+        cur.month == now.month &&
+        cur.day == now.day;
+    total += accumulate(
+      year: cur.year,
+      month: cur.month,
+      fromDay: cur.day,
+      toDay: cur.day,
+      mode: scfg.mode,
+      specials: specials,
+      income: inc,
+      endMinute: isLastDay
+          ? now.hour * 60 + now.minute + now.second / 60
+          : null,
+      cfg: scfg,
+    );
+    cur = cur.add(const Duration(days: 1));
+  }
+  return total;
 }
