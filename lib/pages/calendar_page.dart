@@ -302,16 +302,22 @@ class _CalendarPageState extends State<CalendarPage> {
         shiftForDay(widget.store.engineMode, date, widget.store.cfg);
     final key = _key(day);
     final existing = widget.store.state.specials[key];
-    // 当天收入（含工资/排班快照与绩效）
-    final dayEnd = DateTime(date.year, date.month, date.day, 23, 59);
-    final dayMillis = <int>[];
-    for (var i = 0;
-        i < widget.store.state.incomes.length;
-        i++) {
-      dayMillis.add(
-          widget.store.accumulateIncome(i, date, dayEnd));
-    }
-    final dayTotal = dayMillis.fold<int>(0, (a, b) => a + b);
+    // 当天收入：有工资条月用分摊值，否则按引擎（含快照与绩效）
+    final dist =
+        widget.store.distributePayslip(date.year, date.month);
+    final dayTotal = dist.containsKey(date.day)
+        ? dist[date.day]!
+        : () {
+            final dayEnd =
+                DateTime(date.year, date.month, date.day, 23, 59);
+            var t = 0;
+            for (var i = 0;
+                i < widget.store.state.incomes.length;
+                i++) {
+              t += widget.store.accumulateIncome(i, date, dayEnd);
+            }
+            return t;
+          }();
     final result = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,

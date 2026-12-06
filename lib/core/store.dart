@@ -93,6 +93,43 @@ class IncomeData {
       );
 }
 
+/// 工资条记录（扫描/手填）
+class PayslipData {
+  String month; // 'yyyy-MM'
+  double gross; // 应发合计
+  double net; // 实发合计
+  double bonus; // 绩效
+  double overtime; // 加班费
+  String note; // 备注（如「纸质工资条 2026-07」）
+
+  PayslipData({
+    required this.month,
+    required this.gross,
+    this.net = 0,
+    this.bonus = 0,
+    this.overtime = 0,
+    this.note = '',
+  });
+
+  Map<String, dynamic> toJson() => {
+        'month': month,
+        'gross': gross,
+        'net': net,
+        'bonus': bonus,
+        'overtime': overtime,
+        'note': note,
+      };
+
+  factory PayslipData.fromJson(Map<String, dynamic> j) => PayslipData(
+        month: j['month'] as String,
+        gross: (j['gross'] as num).toDouble(),
+        net: (j['net'] as num?)?.toDouble() ?? 0,
+        bonus: (j['bonus'] as num?)?.toDouble() ?? 0,
+        overtime: (j['overtime'] as num?)?.toDouble() ?? 0,
+        note: j['note'] as String? ?? '',
+      );
+}
+
 /// 排班模式
 class ScheduleData {
   final int mode; // 0 全天候 1 长白班 2 长夜班 3 两班倒 4 三班倒 5 自定义 6 自定义轮换
@@ -237,6 +274,7 @@ class AppState {
   String widgetIncome; // 小组件目标收入：'all' 或收入名
   String scheduleSnapshot; // 排班配置快照（锁定日之前的旧排班）
   String lockedDate; // 排班变更锁定日 'yyyy-MM-dd'（空 = 未锁定）
+  List<PayslipData> payslips; // 工资条档案
 
   AppState({
     List<IncomeData>? incomes,
@@ -254,7 +292,9 @@ class AppState {
     this.widgetIncome = 'all',
     this.scheduleSnapshot = '',
     this.lockedDate = '',
-  })  : incomes = incomes ?? [IncomeData(name: '主工资', amountYuan: 5000)],
+    List<PayslipData>? payslips,
+  })  : payslips = payslips ?? [],
+        incomes = incomes ?? [IncomeData(name: '主工资', amountYuan: 5000)],
         specials = specials ?? {},
         widgetFlags = widgetFlags ??
             {
@@ -307,6 +347,7 @@ class AppState {
         'widgetIncome': widgetIncome,
         'scheduleSnapshot': scheduleSnapshot,
         'lockedDate': lockedDate,
+        'payslips': payslips.map((e) => e.toJson()).toList(),
       };
 
   factory AppState.fromJson(Map<String, dynamic> j) => AppState(
@@ -331,6 +372,9 @@ class AppState {
         widgetIncome: j['widgetIncome'] as String? ?? 'all',
         scheduleSnapshot: j['scheduleSnapshot'] as String? ?? '',
         lockedDate: j['lockedDate'] as String? ?? '',
+        payslips: (j['payslips'] as List? ?? [])
+            .map((e) => PayslipData.fromJson(e as Map<String, dynamic>))
+            .toList(),
       );
 }
 
@@ -467,6 +511,74 @@ class AppStore extends ChangeNotifier {
       oldIncome: oldIncomeOf(idx),
       incLock: incLockOf(idx),
     );
+  }
+
+  /// 某月的工资条（无则 null）
+  PayslipData? payslipFor(int year, int month) {
+    final k = '$year-$month';
+    for (final p in state.payslips) {
+      if (p.month == k) return p;
+    }
+    return null;
+  }
+
+  /// 工资条月：应发工资按排班权重分摊到每一天（毫/日）
+  Map<int, int> distributePayslip(int year, int month) {
+    final out = <int, int>{};
+    final p = payslipFor(year, month);
+    if (p == null) return out;
+    final days = DateTime(year, month + 1, 0).day;
+    final weights = <int, double>{};
+    var totalW = 0.0;
+    for (var d = 1; d <= days; d++) {
+      final ivs = dayIntervals(
+          DateTime(year, month, d), engineMode, engineSpecials, cfg);
+      var w = 0.0;
+      for (final iv in ivs) {
+        w += (iv.endMinAbs - iv.startMinAbs) * 60 * iv.mult;
+      }
+      weights[d] = w;
+      totalW += w;
+    }
+    if (totalW <= 0) return out;
+    final grossMillis = (p.gross * 10000).round();
+    for (final e in weights.entries) {
+      if (e.value <= 0) {
+        out[e.key] = 0;
+        continue;
+      }
+      out[e.key] = (grossMillis * e.value / totalW).round();
+    }
+    return out;
+  }
+
+  /// 全量累计：过去的工资条月用真实应发替代估算，其余按引擎
+  int accumulateIncomeWithPayslips(int idx, DateTime start, DateTime now) {
+    final inc = state.incomes[idx];
+    var total = 0;
+    var cur = DateTime(start.year, start.month, 1);
+    final lastMonth = DateTime(now.year, now.month, 1);
+    while (!cur.isAfter(lastMonth)) {
+      final isCurMonth =
+          cur.year == now.year && cur.month == now.month;
+      final p = payslipFor(cur.year, cur.month);
+      if (p != null && !isCurMonth) {
+        // 过去的工资条月：用真实应发
+        total += (p.gross * 10000).round();
+      } else {
+        final mStart = DateTime(cur.year, cur.month, 1);
+        final from =
+            inc.startDay.isAfter(mStart) ? inc.startDay : mStart;
+        final mEnd = isCurMonth
+            ? now
+            : DateTime(cur.year, cur.month + 1, 0, 23, 59);
+        if (!from.isAfter(mEnd)) {
+          total += accumulateIncome(idx, from, mEnd);
+        }
+      }
+      cur = DateTime(cur.year, cur.month + 1, 1);
+    }
+    return total;
   }
 
   Map<String, SpecialDay> get engineSpecials =>

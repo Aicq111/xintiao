@@ -151,4 +151,43 @@ class OcrService {
         return 0;
     }
   }
+
+  /// 工资条解析：月份 + 应发/实发/绩效/加班费（启发式，可手动修正）
+  static Map<String, double> parsePayslip(List<OcrLine> lines) {
+    final out = <String, double>{};
+
+    double pick(String line, List<String> labels) {
+      for (final lb in labels) {
+        final i = line.indexOf(lb);
+        if (i >= 0) {
+          final rest = line.substring(i);
+          final m = RegExp(r'[\d,]+\.?\d*').firstMatch(rest);
+          if (m != null) {
+            final v = double.tryParse(m.group(0)!.replaceAll(',', ''));
+            if (v != null) return v;
+          }
+        }
+      }
+      return -1;
+    }
+
+    for (final l in lines) {
+      final t = l.text.replaceAll(RegExp(r'\s'), '');
+      final vGross =
+          pick(t, ['应发合计', '应发工资', '应发', '应付工资', '合计应发']);
+      if (vGross >= 0) out['gross'] = vGross;
+      final vNet = pick(t, ['实发合计', '实发工资', '实发', '实得工资', '实得']);
+      if (vNet >= 0) out['net'] = vNet;
+      final vBonus = pick(t, ['绩效工资', '绩效', '奖金']);
+      if (vBonus >= 0) out['bonus'] = vBonus;
+      final vOt = pick(t, ['加班工资', '加班费', '加班']);
+      if (vOt >= 0) out['overtime'] = vOt;
+      final mm = RegExp(r'(\d{4})年(\d{1,2})月').firstMatch(t);
+      if (mm != null) {
+        out['year'] = double.parse(mm.group(1)!);
+        out['month'] = double.parse(mm.group(2)!);
+      }
+    }
+    return out;
+  }
 }

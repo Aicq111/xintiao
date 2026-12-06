@@ -9,6 +9,7 @@ import 'mode_shift_editor.dart';
 import '../core/store.dart';
 import '../core/theme.dart';
 import 'income_page.dart';
+import 'payslip_page.dart';
 
 class SettingsPage extends StatelessWidget {
   final AppStore store;
@@ -46,6 +47,10 @@ class SettingsPage extends StatelessWidget {
                         MaterialPageRoute(builder: (_) => IncomePage(store: store)))),
                 _row(context, '🎉', '发薪日与提醒', _payDesc(s),
                     () => _paySheet(context)),
+                _row(context, '🧾', '工资条',
+                    '扫描/手填 · 按月分摊到每天',
+                    () => Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => PayslipPage(store: store)))),
               ]),
               _label(context, '排班'),
               _card(context, [

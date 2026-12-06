@@ -31,7 +31,7 @@ class WidgetBridge {
       final nowMin = now.hour * 60 + now.minute + now.second / 60;
 
       int totalOf(int idx, Income inc) =>
-          store.accumulateIncome(idx, inc.startDay, now);
+          store.accumulateIncomeWithPayslips(idx, inc.startDay, now);
       int todayOf(Income inc) => accumulate(
           year: now.year, month: now.month, fromDay: now.day, toDay: now.day,
           mode: mode, specials: specials, income: inc, endMinute: nowMin,

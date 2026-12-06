@@ -137,10 +137,20 @@ class _HomePageState extends State<HomePage> {
         var total = 0, today = 0, monthTotal = 0;
         for (var i = 0; i < incomes.length; i++) {
           final inc = incomes[i];
-          total += _valueOf(i, inc);
+          total += widget.store
+              .accumulateIncomeWithPayslips(i, inc.startDay, _now);
           today += _todayOf(inc);
-          monthTotal +=
-              widget.store.accumulateIncome(i, monthStart, _now);
+        }
+        // 本月：有工资条则用真实应发
+        final pCur =
+            widget.store.payslipFor(_now.year, _now.month);
+        if (pCur != null) {
+          monthTotal = (pCur.gross * 10000).round();
+        } else {
+          for (var i = 0; i < incomes.length; i++) {
+            monthTotal += widget.store
+                .accumulateIncome(i, monthStart, _now);
+          }
         }
 
         final viewName =

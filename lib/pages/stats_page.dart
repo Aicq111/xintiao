@@ -37,28 +37,41 @@ class _StatsPageState extends State<StatsPage> {
         final days = now.day;
         final nowMin = now.hour * 60 + now.minute + now.second / 60;
 
-        // 每日累计序列（元）—— 含工资/排班快照与月度绩效
+        // 本月工资条（有则按真实应发统计）
+        final pCurMonth =
+            widget.store.payslipFor(now.year, now.month);
+        final pDist = pCurMonth != null
+            ? widget.store.distributePayslip(now.year, now.month)
+            : null;
+
+        // 每日累计序列（元）—— 工资条月用分摊值，否则按引擎（含快照与绩效）
         final series = <List<double>>[];
-        for (var ii = 0; ii < incomes.length; ii++) {
-          final inc = incomes[ii];
-          final arr = <double>[];
-          for (var d = 1; d <= days; d++) {
-            var v = 0.0;
-            final beforeStart = inc.startDay.year == now.year &&
-                inc.startDay.month == now.month &&
-                d < inc.startDay.day;
-            if (!beforeStart) {
-              final dayEnd = d == days
-                  ? now
-                  : DateTime(now.year, now.month, d, 23, 59);
-              v = widget.store
-                      .accumulateIncome(
-                          ii, DateTime(now.year, now.month, d), dayEnd) /
-                  10000.0;
+        if (pDist != null) {
+          series.add([
+            for (var d = 1; d <= days; d++) (pDist[d] ?? 0) / 10000.0,
+          ]);
+        } else {
+          for (var ii = 0; ii < incomes.length; ii++) {
+            final inc = incomes[ii];
+            final arr = <double>[];
+            for (var d = 1; d <= days; d++) {
+              var v = 0.0;
+              final beforeStart = inc.startDay.year == now.year &&
+                  inc.startDay.month == now.month &&
+                  d < inc.startDay.day;
+              if (!beforeStart) {
+                final dayEnd = d == days
+                    ? now
+                    : DateTime(now.year, now.month, d, 23, 59);
+                v = widget.store
+                        .accumulateIncome(
+                            ii, DateTime(now.year, now.month, d), dayEnd) /
+                    10000.0;
+              }
+              arr.add(v);
             }
-            arr.add(v);
+            series.add(arr);
           }
-          series.add(arr);
         }
         final totals = List<double>.filled(days, 0);
         for (final arr in series) {
@@ -128,22 +141,28 @@ class _StatsPageState extends State<StatsPage> {
           final md = daysInMonth(mt.year, mt.month);
           final isCur = i == 0;
           var total = 0.0;
-          for (var ii = 0; ii < incomes.length; ii++) {
-            final inc = incomes[ii];
-            if (inc.startDay.isAfter(DateTime(mt.year, mt.month + 1, 0))) {
-              continue;
+          final pM = widget.store.payslipFor(mt.year, mt.month);
+          if (pM != null) {
+            // 有工资条的月份：用真实应发
+            total = pM.gross;
+          } else {
+            for (var ii = 0; ii < incomes.length; ii++) {
+              final inc = incomes[ii];
+              if (inc.startDay.isAfter(DateTime(mt.year, mt.month + 1, 0))) {
+                continue;
+              }
+              var fromD = 1;
+              if (inc.startDay.year == mt.year &&
+                  inc.startDay.month == mt.month) {
+                fromD = inc.startDay.day;
+              }
+              final mtEnd = DateTime(mt.year, mt.month, md, 23, 59);
+              total += widget.store
+                      .accumulateIncome(
+                          ii, DateTime(mt.year, mt.month, fromD),
+                          isCur ? now : mtEnd) /
+                  10000.0;
             }
-            var fromD = 1;
-            if (inc.startDay.year == mt.year &&
-                inc.startDay.month == mt.month) {
-              fromD = inc.startDay.day;
-            }
-            final mtEnd = DateTime(mt.year, mt.month, md, 23, 59);
-            total += widget.store
-                    .accumulateIncome(
-                        ii, DateTime(mt.year, mt.month, fromD),
-                        isCur ? now : mtEnd) /
-                10000.0;
           }
           monthVals.add(total);
           monthLabels.add('${mt.month}月');
@@ -159,13 +178,17 @@ class _StatsPageState extends State<StatsPage> {
         final monthSum =
             incomeMonthTotals.fold<double>(0, (a, b) => a + b);
 
-        // 本月预计（整月完整计薪，含快照与绩效）
+        // 本月预计（整月完整计薪；有工资条用真实应发）
         var monthProjection = 0.0;
-        for (var ii = 0; ii < incomes.length; ii++) {
-          monthProjection += widget.store
-                  .accumulateIncome(ii, DateTime(now.year, now.month, 1),
-                      DateTime(now.year, now.month, days, 23, 59)) /
-              10000.0;
+        if (pCurMonth != null) {
+          monthProjection = pCurMonth.gross;
+        } else {
+          for (var ii = 0; ii < incomes.length; ii++) {
+            monthProjection += widget.store
+                    .accumulateIncome(ii, DateTime(now.year, now.month, 1),
+                        DateTime(now.year, now.month, days, 23, 59)) /
+                10000.0;
+          }
         }
 
         // 加班 / 请假 / 正常班小时（本月截至今天）
@@ -237,36 +260,62 @@ class _StatsPageState extends State<StatsPage> {
                               style: TextStyle(
                                   fontSize: 13, fontWeight: FontWeight.w700)),
                           const SizedBox(height: 10),
-                          for (var i = 0; i < incomes.length; i++) ...[
+                          if (pCurMonth != null) ...[
                             Row(
                               children: [
                                 Expanded(
-                                    child: Text(incomes[i].name,
+                                    child: Text('工资条应发',
                                         style: TextStyle(
                                             fontSize: 12, color: dim))),
                                 Text(
-                                    '¥ ${incomeMonthTotals[i].toStringAsFixed(2)}',
+                                    '¥ ${pCurMonth.gross.toStringAsFixed(2)}',
                                     style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w700,
-                                        color: _seriesColor(context, i))),
+                                        color: accent)),
                               ],
                             ),
                             const SizedBox(height: 4),
                             ClipRRect(
                               borderRadius: BorderRadius.circular(3),
                               child: LinearProgressIndicator(
-                                value: monthSum > 0
-                                    ? incomeMonthTotals[i] / monthSum
-                                    : 0,
+                                value: 1,
                                 minHeight: 6,
-                                color: _seriesColor(context, i),
+                                color: accent,
                                 backgroundColor: C.line(context),
                               ),
                             ),
-                            if (i != incomes.length - 1)
-                              const SizedBox(height: 10),
-                          ],
+                          ] else
+                            for (var i = 0; i < incomes.length; i++) ...[
+                              Row(
+                                children: [
+                                  Expanded(
+                                      child: Text(incomes[i].name,
+                                          style: TextStyle(
+                                              fontSize: 12, color: dim))),
+                                  Text(
+                                      '¥ ${incomeMonthTotals[i].toStringAsFixed(2)}',
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: _seriesColor(context, i))),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(3),
+                                child: LinearProgressIndicator(
+                                  value: monthSum > 0
+                                      ? incomeMonthTotals[i] / monthSum
+                                      : 0,
+                                  minHeight: 6,
+                                  color: _seriesColor(context, i),
+                                  backgroundColor: C.line(context),
+                                ),
+                              ),
+                              if (i != incomes.length - 1)
+                                const SizedBox(height: 10),
+                            ],
                         ],
                       ),
                     ),
