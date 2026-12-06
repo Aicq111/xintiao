@@ -583,11 +583,11 @@ class _CalendarPageState extends State<CalendarPage> {
                                             onPointerMove: (e) {
                                               final down = _batchDownPos;
                                               if (down == null) return;
-                                              // 移动超过 12px 才算拖动（按下不动作，停顿/微抖不误切）
+                                              // 移动超过 18px 才算拖动（轻点手抖不再变成拖动误选）
                                               if (!_batchMoved) {
                                                 if ((e.localPosition - down)
                                                         .distance <=
-                                                    12) {
+                                                    18) {
                                                   return;
                                                 }
                                                 _batchMoved = true;
@@ -622,7 +622,7 @@ class _CalendarPageState extends State<CalendarPage> {
                                             },
                                             onPointerUp: (e) {
                                               if (!_batchMoved) {
-                                                // 单点：边缘防误触（落在格子边缘附近视为不精准，忽略）
+                                                // 单点：仅边缘极小区域防误触（保证正常点击灵敏）
                                                 final cellW = (gw - 24) / 7;
                                                 const cellH = 53.0;
                                                 final fx = (e.localPosition.dx /
@@ -631,11 +631,11 @@ class _CalendarPageState extends State<CalendarPage> {
                                                 final fy = (e.localPosition.dy /
                                                         cellH) %
                                                     1;
-                                                if (fx < 0.14 ||
-                                                    fx > 0.86 ||
-                                                    fy < 0.18 ||
-                                                    fy > 0.82) {
-                                                  // 边缘：忽略，避免碰到隔壁日期误选
+                                                if (fx < 0.08 ||
+                                                    fx > 0.92 ||
+                                                    fy < 0.10 ||
+                                                    fy > 0.90) {
+                                                  // 紧贴格子边缘：忽略，避免碰到隔壁日期误选
                                                 } else {
                                                   final g = _gridAt(
                                                       e.localPosition, gw);

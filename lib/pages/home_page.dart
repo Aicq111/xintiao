@@ -65,19 +65,40 @@ class _HomePageState extends State<HomePage> {
         cfg: widget.store.cfg,
       );
 
+  SpecialDayData? get _spToday =>
+      widget.store.state.specials['${_now.year}-${_now.month}-${_now.day}'];
+
   String get _status {
     final day = DateTime(_now.year, _now.month, _now.day);
-    final shift = shiftForDay(widget.store.engineMode, day, widget.store.cfg);
+    final sp = _spToday;
+    var shift =
+        shiftForDay(widget.store.engineMode, day, widget.store.cfg);
+    // 休息日加班：按加班时段算状态
+    var overtime = false;
+    if (shift == null &&
+        sp != null &&
+        sp.type == 'overtime' &&
+        sp.shift != null) {
+      shift = sp.shift;
+      overtime = true;
+    }
+    if (sp != null && sp.type == 'off') return '调休';
+    if (sp != null && sp.type == 'rest') return '今日休息';
     if (shift == null) return '今日休息';
     final nowMin = _now.hour * 60 + _now.minute + _now.second / 60;
+    if (sp != null && sp.type == 'leave') {
+      if (sp.leaveStart <= 0 && sp.leaveEnd >= 1440) return '请假';
+      if (nowMin >= sp.leaveStart && nowMin < sp.leaveEnd) return '请假中';
+    }
     if (nowMin >= shift.endMin) return '已下班';
     if (nowMin < shift.startMin) return '未上班';
     final inBreak =
         shift.breaks.any((b) => nowMin >= b.startMin && nowMin < b.endMin);
-    return inBreak ? '休息中' : '上班中';
+    if (inBreak) return '休息中';
+    return overtime ? '加班中' : '上班中';
   }
 
-  bool get _working => _status == '上班中';
+  bool get _working => _status == '上班中' || _status == '加班中';
 
   String _dur(double secs) {
     final s = secs.floor();
@@ -88,7 +109,27 @@ class _HomePageState extends State<HomePage> {
 
   String get _workText {
     final day = DateTime(_now.year, _now.month, _now.day);
-    final shift = shiftForDay(widget.store.engineMode, day, widget.store.cfg);
+    final sp = _spToday;
+    var shift =
+        shiftForDay(widget.store.engineMode, day, widget.store.cfg);
+    if (sp != null && sp.type == 'off') {
+      return '调休 · 今日计薪 0 小时';
+    }
+    if (sp != null && sp.type == 'rest') {
+      return '今日休息 · 今日计薪 0 小时';
+    }
+    if (sp != null &&
+        sp.type == 'leave' &&
+        sp.leaveStart <= 0 &&
+        sp.leaveEnd >= 1440) {
+      return '请假 · 今日计薪 0 小时';
+    }
+    if (shift == null &&
+        sp != null &&
+        sp.type == 'overtime' &&
+        sp.shift != null) {
+      shift = sp.shift; // 休息日加班
+    }
     if (shift == null) return '今日休息';
     if (_status == '已下班') {
       final h = shift.billableMinutes ~/ 60;
