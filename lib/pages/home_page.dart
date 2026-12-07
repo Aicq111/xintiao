@@ -77,9 +77,8 @@ class _HomePageState extends State<HomePage> {
     var overtime = false;
     if (shift == null &&
         sp != null &&
-        sp.type == 'overtime' &&
-        sp.shift != null) {
-      shift = sp.shift;
+        sp.type == 'overtime') {
+      shift = SpecialDayData.presetShifts[sp.shiftIdx];
       overtime = true;
     }
     if (sp != null && sp.type == 'off') return '调休';
@@ -126,9 +125,8 @@ class _HomePageState extends State<HomePage> {
     }
     if (shift == null &&
         sp != null &&
-        sp.type == 'overtime' &&
-        sp.shift != null) {
-      shift = sp.shift; // 休息日加班
+        sp.type == 'overtime') {
+      shift = SpecialDayData.presetShifts[sp.shiftIdx]; // 休息日加班
     }
     if (shift == null) return '今日休息';
     if (_status == '已下班') {
