@@ -3,6 +3,7 @@
 // ============================================================
 import 'package:flutter/material.dart';
 import '../core/backup_service.dart';
+import '../core/engine.dart';
 import '../core/holidays.dart';
 import 'rotation_editor.dart';
 import 'mode_shift_editor.dart';
@@ -895,6 +896,59 @@ class ScheduleSettingsPage extends StatelessWidget {
   final AppStore store;
   const ScheduleSettingsPage({super.key, required this.store});
 
+  Future<void> _changeMode(
+      BuildContext context, AppStore store, int i) async {
+    final choice = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('更改排班模式'),
+        content: const Text(
+            '已过日期的班次如何保留？\n\n· 保留原样（推荐）：把本月已过的日期按旧排班固化，日历不再变化\n· 跟随新排班：全部按新模式刷新（已赚的钱仍不受影响）'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, 1),
+              child: const Text('保留原样')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, 2),
+              child: const Text('跟随新排班')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+        ],
+      ),
+    );
+    if (choice == null) return;
+    final oldCfg = store.cfg;
+    final today = DateTime.now();
+    store.update((st) {
+      if (choice == 1) {
+        // 固化本月已过日期（已有标记的日子不动）
+        var d = DateTime(today.year, today.month, 1);
+        while (!d.isAfter(today)) {
+          final k = '${d.year}-${d.month}-${d.day}';
+          if (!st.specials.containsKey(k)) {
+            final sh = shiftForDay(oldCfg.mode, d, oldCfg);
+            if (sh == null) {
+              st.specials[k] = SpecialDayData(type: 'rest');
+            } else {
+              final idx = SpecialDayData.presetShifts
+                  .indexWhere((p) => p.name == sh.name);
+              st.specials[k] = SpecialDayData(
+                  type: 'shift', shiftIdx: idx >= 0 ? idx : 0);
+            }
+          }
+          d = d.add(const Duration(days: 1));
+        }
+      }
+      st.schedule = ScheduleData(
+        mode: i,
+        rotationShifts: st.schedule.rotationShifts,
+        rotationAnchorYear: st.schedule.rotationAnchorYear,
+        rotationAnchorMonth: st.schedule.rotationAnchorMonth,
+        rotationStartIdx: st.schedule.rotationStartIdx,
+      );
+    });
+  }
+
   static String _modeHint(int mode) {
     switch (mode) {
       case 0:
@@ -942,14 +996,7 @@ class ScheduleSettingsPage extends StatelessWidget {
                 children: [
                   for (var i = 0; i < ScheduleData.modeNames.length; i++)
                     GestureDetector(
-                      onTap: () =>
-                          store.update((st) => st.schedule = ScheduleData(
-                                mode: i,
-                                rotationShifts: st.schedule.rotationShifts,
-                                rotationAnchorYear: st.schedule.rotationAnchorYear,
-                                rotationAnchorMonth: st.schedule.rotationAnchorMonth,
-                                rotationStartIdx: st.schedule.rotationStartIdx,
-                              )),
+                      onTap: () => _changeMode(context, store, i),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 13, vertical: 8),
