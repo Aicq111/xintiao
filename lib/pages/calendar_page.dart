@@ -126,7 +126,7 @@ class _CalendarPageState extends State<CalendarPage> {
     });
   }
 
-  void _applyBatch(String type, double mult) {
+  void _applyBatch(String type, double mult, {int shiftIdx = 0}) {
     if (_batchSel.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('先在日历上点选或滑动选择日期')));
@@ -149,6 +149,10 @@ class _CalendarPageState extends State<CalendarPage> {
           case 'overtime':
             st.specials[k] = SpecialDayData(
                 type: 'overtime', mult: mult, shiftIdx: _defaultShiftIdx());
+            break;
+          case 'shift':
+            st.specials[k] =
+                SpecialDayData(type: 'shift', shiftIdx: shiftIdx);
             break;
         }
       }
@@ -754,6 +758,11 @@ class _CalendarPageState extends State<CalendarPage> {
                             _batchChip('加班 3.0×', () => _applyBatch('overtime', 3.0)),
                             _batchChip('请假整天', () => _applyBatch('leave', 1.0)),
                             _batchChip('调休', () => _applyBatch('off', 1.0)),
+                            _batchChip('白班', () => _applyBatch('shift', 1.0, shiftIdx: 0)),
+                            _batchChip('中班', () => _applyBatch('shift', 1.0, shiftIdx: 3)),
+                            _batchChip('晚班', () => _applyBatch('shift', 1.0, shiftIdx: 4)),
+                            _batchChip('夜班', () => _applyBatch('shift', 1.0, shiftIdx: 1)),
+                            _batchChip('早班', () => _applyBatch('shift', 1.0, shiftIdx: 2)),
                             _batchChip('清除标记', () => _applyBatch('clear', 1.0)),
                             _batchChip('↩ 撤销', _undoBatch),
                             _batchChip('取消', () => setState(() {
