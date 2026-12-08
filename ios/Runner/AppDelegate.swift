@@ -5,6 +5,22 @@ import Vision
 
 @main
 @objc class AppDelegate: FlutterAppDelegate {
+  // 小组件点击深链：xintiao://home 等 → 通知 Flutter 切换页面
+  override func application(
+    _ app: UIApplication,
+    open url: URL,
+    options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+  ) -> Bool {
+    if url.scheme == "xintiao",
+      let controller = window?.rootViewController as? FlutterViewController {
+      let channel = FlutterMethodChannel(
+        name: "com.xintiao.deeplink",
+        binaryMessenger: controller.binaryMessenger)
+      channel.invokeMethod("open", arguments: url.host ?? "home")
+    }
+    return true
+  }
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?

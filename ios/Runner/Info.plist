@@ -36,5 +36,16 @@
 	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>用于选择排班表截图进行文字识别</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.xintiao.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>xintiao</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

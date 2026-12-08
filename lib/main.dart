@@ -2,6 +2,7 @@
 // 薪跳 · 入口与导航壳（4 个 Tab + 主题切换 + 数据加载）
 // ============================================================
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/store.dart';
 import 'core/theme.dart';
@@ -58,6 +59,23 @@ class RootShell extends StatefulWidget {
 
 class _RootShellState extends State<RootShell> {
   int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // 小组件点击深链：xintiao://home 等 → 切换页面
+    const MethodChannel('com.xintiao.deeplink').setMethodCallHandler((call) async {
+      if (call.method != 'open') return;
+      final path = call.arguments as String? ?? 'home';
+      final idx = switch (path) {
+        'calendar' => 1,
+        'stats' => 2,
+        'settings' => 3,
+        _ => 0,
+      };
+      if (mounted) setState(() => _tab = idx);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

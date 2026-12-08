@@ -252,10 +252,12 @@ struct XinTiaoWidget: Widget {
           .containerBackground(for: .widget) {
             Color(red: 0.043, green: 0.071, blue: 0.125)
           }
+          .widgetURL(URL(string: "xintiao://home"))
       } else {
         XinTiaoWidgetEntryView(entry: entry)
           .padding(14)
           .background(Color(red: 0.043, green: 0.071, blue: 0.125))
+          .widgetURL(URL(string: "xintiao://home"))
       }
     }
     .configurationDisplayName("薪跳")
