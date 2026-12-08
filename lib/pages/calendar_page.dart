@@ -11,7 +11,8 @@ import '../core/theme.dart';
 
 class CalendarPage extends StatefulWidget {
   final AppStore store;
-  const CalendarPage({super.key, required this.store});
+  final bool isActive; // 当前是否展示本页（切走时自动退出批量标记）
+  const CalendarPage({super.key, required this.store, this.isActive = true});
 
   @override
   State<CalendarPage> createState() => _CalendarPageState();
@@ -25,6 +26,17 @@ class _CalendarPageState extends State<CalendarPage> {
   int _page = 1200;
 
   DateTime get _month => DateTime(_base.year, _base.month + _page);
+
+  @override
+  void didUpdateWidget(CalendarPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 切走本页时自动退出批量标记模式
+    if (!widget.isActive && _batchMode) {
+      _batchMode = false;
+      _batchSel.clear();
+      _batchHistory.clear();
+    }
+  }
 
   // 汇总缓存：月度计薪小时数只在月/模式/特殊日变化时重算
   String _sumKey = '';
@@ -43,12 +55,20 @@ class _CalendarPageState extends State<CalendarPage> {
   bool _batchMoved = false;
 
   (int, int)? _gridAt(Offset pos, double gw) {
-    final cellW = (gw - 24) / 7;
-    const cellH = 53.0; // 49 + 4 行间距
-    if (pos.dx < 0 || pos.dx > gw || pos.dy < 0) return null;
-    final col = (pos.dx / cellW).clamp(0, 6.99);
-    final row = (pos.dy / cellH).clamp(0, 5.99);
-    return (col.floor(), row.floor());
+    // 精确映射：考虑格子间 4px 缝隙，落在缝隙上返回 null（不误触邻格）
+    final cw = (gw - 24) / 7;
+    const cellH = 49.0;
+    const gap = 4.0;
+    final colF = pos.dx / (cw + gap);
+    final col = colF.floor();
+    final inCellX = pos.dx - col * (cw + gap);
+    if (inCellX < 0 || inCellX > cw) return null;
+    final rowF = pos.dy / (cellH + gap);
+    final row = rowF.floor();
+    final inCellY = pos.dy - row * (cellH + gap);
+    if (inCellY < 0 || inCellY > cellH) return null;
+    if (row < 0 || row > 5 || col < 0 || col > 6) return null;
+    return (col, row);
   }
 
   int _dayOf(int col, int row, int offset, int mdays) {
@@ -622,37 +642,22 @@ class _CalendarPageState extends State<CalendarPage> {
                                             },
                                             onPointerUp: (e) {
                                               if (!_batchMoved) {
-                                                // 单点：仅边缘极小区域防误触（保证正常点击灵敏）
-                                                final cellW = (gw - 24) / 7;
-                                                const cellH = 53.0;
-                                                final fx = (e.localPosition.dx /
-                                                        cellW) %
-                                                    1;
-                                                final fy = (e.localPosition.dy /
-                                                        cellH) %
-                                                    1;
-                                                if (fx < 0.08 ||
-                                                    fx > 0.92 ||
-                                                    fy < 0.10 ||
-                                                    fy > 0.90) {
-                                                  // 紧贴格子边缘：忽略，避免碰到隔壁日期误选
-                                                } else {
-                                                  final g = _gridAt(
-                                                      e.localPosition, gw);
-                                                  if (g != null) {
-                                                    final day = _dayOf(
-                                                        g.$1,
-                                                        g.$2,
-                                                        offset,
-                                                        mdays);
-                                                    if (day >= 1) {
-                                                      setState(() {
-                                                        if (!_batchSel.remove(
-                                                            day)) {
-                                                          _batchSel.add(day);
-                                                        }
-                                                      });
-                                                    }
+                                                // 单点：精确映射后直接切换该格（缝隙自动忽略）
+                                                final g = _gridAt(
+                                                    e.localPosition, gw);
+                                                if (g != null) {
+                                                  final day = _dayOf(
+                                                      g.$1,
+                                                      g.$2,
+                                                      offset,
+                                                      mdays);
+                                                  if (day >= 1) {
+                                                    setState(() {
+                                                      if (!_batchSel.remove(
+                                                          day)) {
+                                                        _batchSel.add(day);
+                                                      }
+                                                    });
                                                   }
                                                 }
                                               }
@@ -935,7 +940,13 @@ class _CalendarPageState extends State<CalendarPage> {
     // 节假日/调休上班日视觉
     if (sp == null && isHoliday) {
       cellBg = C.goldDim(c);
-      showLabel = '节';
+      final hn = Holidays.nameOf(date);
+      final short = hn != null
+          ? (hn.split('(').first.length > 2
+              ? hn.split('(').first.substring(0, 2)
+              : hn.split('(').first)
+          : '节';
+      showLabel = short;
       labelColor = C.gold(c);
     } else if (sp == null && isMakeup) {
       cellBg = C.blueDim(c);
@@ -1143,7 +1154,8 @@ class _DaySheetState extends State<_DaySheet> {
           ),
           const SizedBox(height: 12),
           Text(
-            '${widget.date.month}月${widget.date.day}日 · 周${_wdNames[widget.date.weekday - 1]} · $shiftName',
+            '${widget.date.month}月${widget.date.day}日 · 周${_wdNames[widget.date.weekday - 1]} · $shiftName'
+            '${widget.isHoliday ? ' · ${Holidays.nameOf(widget.date) ?? '法定假日'}' : ''}',
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 10),

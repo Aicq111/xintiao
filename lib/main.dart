@@ -68,7 +68,7 @@ class _RootShellState extends State<RootShell> {
           HomePage(
               store: widget.store,
               onNavigateTab: (i) => setState(() => _tab = i)),
-          CalendarPage(store: widget.store),
+          CalendarPage(store: widget.store, isActive: _tab == 1),
           StatsPage(store: widget.store),
           SettingsPage(store: widget.store),
         ],
