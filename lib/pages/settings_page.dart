@@ -918,7 +918,11 @@ class ScheduleSettingsPage extends StatelessWidget {
     );
     if (choice == null) return;
     final oldCfg = store.cfg;
+    final oldSchedule = store.state.schedule;
+    final oldSnap = store.state.scheduleSnapshot;
+    final oldLockDate = store.state.lockedDate;
     final today = DateTime.now();
+    final addedKeys = <String>[];
     store.update((st) {
       if (choice == 1) {
         // 固化本月已过日期（已有标记的日子不动）
@@ -935,6 +939,7 @@ class ScheduleSettingsPage extends StatelessWidget {
               st.specials[k] = SpecialDayData(
                   type: 'shift', shiftIdx: idx >= 0 ? idx : 0);
             }
+            addedKeys.add(k);
           }
           d = d.add(const Duration(days: 1));
         }
@@ -947,6 +952,23 @@ class ScheduleSettingsPage extends StatelessWidget {
         rotationStartIdx: st.schedule.rotationStartIdx,
       );
     });
+    // 手滑点错可一键撤销（完整还原，等于没改过）
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('已更改为「${ScheduleData.modeNames[i]}」'),
+      action: SnackBarAction(
+        label: '撤销',
+        onPressed: () {
+          for (final k in addedKeys) {
+            store.state.specials.remove(k);
+          }
+          store.state.schedule = oldSchedule;
+          store.state.scheduleSnapshot = oldSnap;
+          store.state.lockedDate = oldLockDate;
+          store.save();
+          store.notifyListeners();
+        },
+      ),
+    ));
   }
 
   static String _modeHint(int mode) {
