@@ -124,7 +124,25 @@ class _ModeShiftEditorSheetState extends State<ModeShiftEditorSheet> {
     });
   }
 
+  String? _validate() {
+    for (final x in _shifts) {
+      final dur = x.end > x.start ? x.end - x.start : (x.end + 1440 - x.start);
+      if (dur <= 0) return '「${x.name}」上下班时间相同';
+      if (dur < 60) return '「${x.name}」班次不足 1 小时';
+      if (dur > 16 * 60) {
+        return '「${x.name}」时长 ${dur ~/ 60} 小时不太合理\n提示：夜班 0 点上班请选 00:00；跨天班次下班时间填次日（如 08:00）';
+      }
+    }
+    return null;
+  }
+
   void _save() {
+    final err = _validate();
+    if (err != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(err)));
+      return;
+    }
     widget.store.update((st) {
       final map = Map<int, List<ShiftDef>>.from(st.schedule.modeShifts);
       map[widget.mode] = _shifts

@@ -1053,6 +1053,7 @@ class _DaySheetState extends State<_DaySheet> {
   late String _sel;
   late String _sub;
   late double _mult;
+  late int _shiftSel;
   int _hourStart = 14 * 60;
   int _hourEnd = 16 * 60;
 
@@ -1067,6 +1068,7 @@ class _DaySheetState extends State<_DaySheet> {
             ? (widget.isHoliday ? 3.0 : 2.0)
             : 1.5);
     _sub = _leaveSubOf(e);
+    _shiftSel = e?.type == 'shift' ? e.shiftIdx : 0;
   }
 
   String _dayMoneyLabel() {
@@ -1112,6 +1114,8 @@ class _DaySheetState extends State<_DaySheet> {
             e2 = _hourEnd;
         }
         return SpecialDayData(type: 'leave', leaveStart: s2, leaveEnd: e2);
+      case 'shift':
+        return SpecialDayData(type: 'shift', shiftIdx: _shiftSel);
       default:
         return SpecialDayData(type: 'off');
     }
@@ -1240,6 +1244,20 @@ class _DaySheetState extends State<_DaySheet> {
                   custom: true),
               _chip(context, '请假', 'leave', accent),
               _chip(context, '调休', 'off', C.blue(context)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text('临时改班（仅这一天生效）',
+              style: TextStyle(fontSize: 12, color: dim)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var i = 0;
+                  i < SpecialDayData.presetShifts.length;
+                  i++)
+                _shiftChip(context, SpecialDayData.presetShifts[i].name, i),
             ],
           ),
           if (_sel == 'overtime' && (widget.isHoliday || widget.isMakeup)) ...[
@@ -1377,6 +1395,32 @@ class _DaySheetState extends State<_DaySheet> {
                 fontSize: 12,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
                 color: selected ? color : C.dim(c))),
+      ),
+    );
+  }
+
+  Widget _shiftChip(BuildContext c, String label, int idx) {
+    final on = _sel == 'shift' && _shiftSel == idx;
+    final accent = Theme.of(c).colorScheme.primary;
+    return GestureDetector(
+      onTap: () => setState(() {
+        _sel = 'shift';
+        _shiftSel = idx;
+      }),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: on
+              ? accent.withAlpha(30)
+              : Theme.of(c).scaffoldBackgroundColor,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: on ? accent : C.line(c)),
+        ),
+        child: Text(label,
+            style: TextStyle(
+                fontSize: 12,
+                fontWeight: on ? FontWeight.w700 : FontWeight.w400,
+                color: on ? accent : C.dim(c))),
       ),
     );
   }
