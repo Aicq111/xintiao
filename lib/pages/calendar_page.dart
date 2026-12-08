@@ -54,20 +54,31 @@ class _CalendarPageState extends State<CalendarPage> {
   int _batchLastDy = 0; // 上次纵向方向：-1 上, 1 下
   bool _batchMoved = false;
 
-  (int, int)? _gridAt(Offset pos, double gw) {
-    // 精确映射：考虑格子间 4px 缝隙，落在缝隙上返回 null（不误触邻格）
+  (int, int)? _gridAt(Offset pos, double gw, {bool snap = false}) {
+    // 精确映射：考虑格子间 4px 缝隙；snap=true 时缝隙点吸附到最近格子（滑动用）
     final cw = (gw - 24) / 7;
     const cellH = 49.0;
     const gap = 4.0;
     final colF = pos.dx / (cw + gap);
     final col = colF.floor();
     final inCellX = pos.dx - col * (cw + gap);
-    if (inCellX < 0 || inCellX > cw) return null;
     final rowF = pos.dy / (cellH + gap);
     final row = rowF.floor();
     final inCellY = pos.dy - row * (cellH + gap);
-    if (inCellY < 0 || inCellY > cellH) return null;
-    if (row < 0 || row > 5 || col < 0 || col > 6) return null;
+    final inGap = inCellX < 0 ||
+        inCellX > cw ||
+        inCellY < 0 ||
+        inCellY > cellH ||
+        row < 0 ||
+        row > 5 ||
+        col < 0 ||
+        col > 6;
+    if (inGap && snap) {
+      final col2 = (pos.dx / (cw + gap)).round().clamp(0, 6);
+      final row2 = (pos.dy / (cellH + gap)).round().clamp(0, 5);
+      return (col2, row2);
+    }
+    if (inGap) return null;
     return (col, row);
   }
 
@@ -78,8 +89,8 @@ class _CalendarPageState extends State<CalendarPage> {
   }
 
   void _dragToggle(Offset from, Offset to, double gw, int offset, int mdays) {
-    final a = _gridAt(from, gw);
-    final b = _gridAt(to, gw);
+    final a = _gridAt(from, gw, snap: true);
+    final b = _gridAt(to, gw, snap: true);
     if (a == null || b == null) return;
     // 手指停留在同一格（微抖）：不处理，根治长按反复闪烁
     if (a.$1 == b.$1 && a.$2 == b.$2) return;
@@ -611,9 +622,9 @@ class _CalendarPageState extends State<CalendarPage> {
                                                   return;
                                                 }
                                                 _batchMoved = true;
-                                                // 相册式：拖动从起点格开始选中
-                                                final g =
-                                                    _gridAt(down, gw);
+                                                // 相册式：拖动从起点格开始选中（缝隙吸附）
+                                                final g = _gridAt(down, gw,
+                                                    snap: true);
                                                 if (g != null) {
                                                   final day = _dayOf(
                                                       g.$1,
