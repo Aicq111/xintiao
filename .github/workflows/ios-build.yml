@@ -54,15 +54,19 @@ jobs:
         run: |
           python3 - <<'PYEOF'
           import urllib.parse, os, re
-          name = 'build.log' if os.path.exists('build.log') else 'test.log'
-          if os.path.exists('analyze.log'):
-              name = 'analyze.log'
-          if os.path.exists(name):
+          def err_lines(name):
+              if not os.path.exists(name):
+                  return ''
               log = open(name, encoding='utf-8', errors='replace').read()
               lines = log.splitlines()
-              errs = [l for l in lines if re.search(r'error|Error:|\.dart:\d+', l)]
-              tail = '\n'.join(errs[-30:]) if errs else '\n'.join(lines[-80:])
-              print('::error::' + urllib.parse.quote(tail, safe=''))
+              errs = [l for l in lines if re.search(r'error:|error\b|Error\b|failed|Failed', l)]
+              return '\n'.join(errs[-30:]) if errs else '\n'.join(lines[-60:])
+          out = ''
+          for name in ('build.log', 'analyze.log', 'test.log'):
+              out = err_lines(name)
+              if out:
+                  break
+          print('::error::' + urllib.parse.quote(out, safe=''))
           PYEOF
 
       - name: 制作无小组件安装包（免费签名兼容）
