@@ -1077,7 +1077,7 @@ class _DaySheetState extends State<_DaySheet> {
             ? (widget.isHoliday ? 3.0 : 2.0)
             : 1.5);
     _sub = _leaveSubOf(e);
-    _shiftSel = e?.type == 'shift' ? e.shiftIdx : 0;
+    _shiftSel = (e != null && e.type == 'shift') ? e.shiftIdx : 0;
   }
 
   String _dayMoneyLabel() {
